@@ -240,10 +240,18 @@ static void startSetupPortal() {
   web.on("/save", HTTP_POST, handleSave);
   web.onNotFound(handleRoot);
   web.begin();
+  Serial.println("Setup mode");
+  Serial.print("Wi-Fi: ");
+  Serial.println(apName);
+  Serial.print("Setup page: http://");
+  Serial.println(WiFi.softAPIP().toString());
   drawScreen();
 }
 
 static void startMdnsAndWs() {
+  Serial.print("Connected. IP: ");
+  Serial.println(WiFi.localIP().toString());
+  Serial.println("Bridge: ws://pixelpod.local/ws/bridge/youtube-music");
   if (MDNS.begin(MDNS_NAME)) {
     MDNS.addService("http", "tcp", WS_PORT); // WS endpoint on port 80
   }
