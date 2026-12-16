@@ -1,0 +1,138 @@
+import { Actions } from './protocol.js';
+import { createStore } from './state-store.js';
+import { SimulatedDevice } from './simulated-device.js';
+import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderDashboard, renderDevice } from './ui.js';
+
+function deriveWsUrl() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return proto + '//' + location.host + '/ws/pixelpod';
+}
+
+const store = createStore();
+const deviceRoot = document.getElementById('device-root');
+const dashboardRoot = document.getElementById('dashboard-root');
+
+function render() {
+  const state = store.getState();
+  renderDevice(deviceRoot, state);
+  renderDashboard(dashboardRoot, state);
+}
+
+store.subscribe(render);
+render();
+
+const pod = new SimulatedDevice({
+  baseUrl: '',
+  wsUrl: deriveWsUrl(),
+  deviceId: 'pixelcompanion-01',
+  clientType: 'SIMULATED',
+  onEvent: handlePodEvent
+});
+
+function handlePodEvent(event) {
+  const { type, payload } = event;
+  switch (type) {
+    case 'log':
+      store.dispatch({ type: 'log/add', level: payload.level, kind: payload.kind || 'info', message: payload.message, at: event.at });
+      break;
+    case 'status':
+      if (Object.prototype.hasOwnProperty.call(payload, 'networkAvailable')) {
+        store.dispatch({ type: 'network/set', available: payload.networkAvailable });
+        if (!payload.networkAvailable) {
+          store.dispatch({ type: 'server/status', status: 'disconnected' });
+          store.dispatch({ type: 'ws/status', status: 'disconnected' });
+          store.dispatch({ type: 'device/status', status: 'disconnected' });
+        }
+      }
+      break;
+    case 'statusPayload':
+      store.dispatch({ type: 'server/status', status: 'connected' });
+      if (payload && payload.provider) {
+        store.dispatch({ type: 'provider/set', provider: payload.provider });
+      }
+      if (payload && payload.playback) {
+        store.dispatch({ type: 'nowPlaying/set', payload: payload.playback });
+      }
+      if (payload && payload.device) {
+        store.dispatch({ type: 'device/state', payload: payload.device });
+      }
+      break;
+    case 'state':
+      store.dispatch({ type: 'server/status', status: 'connected' });
+      store.dispatch({ type: 'nowPlaying/set', payload });
+      break;
+    case 'deviceState':
+      store.dispatch({ type: 'device/state', payload });
+      if (payload && payload.state === 'CONNECTED') {
+        store.dispatch({ type: 'device/status', status: 'connected' });
+      } else if (payload && payload.state === 'DISCONNECTED') {
+        store.dispatch({ type: 'device/status', status: 'disconnected' });
+      }
+      break;
+    case 'connection': {
+      const phase = payload.phase;
+      if (phase === 'open' || phase === 'connected') {
+        store.dispatch({ type: 'ws/status', status: 'connected' });
+        store.dispatch({ type: 'device/status', status: 'connected' });
+        store.dispatch({ type: 'server/status', status: 'connected' });
+      } else if (phase === 'connecting') {
+        store.dispatch({ type: 'ws/status', status: 'connecting' });
+        store.dispatch({ type: 'device/status', status: 'connecting' });
+      } else if (phase === 'reconnecting') {
+        store.dispatch({ type: 'ws/status', status: 'reconnecting' });
+        store.dispatch({ type: 'device/status', status: 'reconnecting' });
+      } else if (phase === 'closed' || phase === 'disconnected') {
+        store.dispatch({ type: 'ws/status', status: 'disconnected' });
+        store.dispatch({ type: 'device/status', status: 'disconnected' });
+      }
+      break;
+    }
+    case 'error':
+      store.dispatch({ type: 'log/add', level: 'error', kind: 'error', message: payload.message || payload.code || 'Error', at: event.at });
+      if (payload.code === 'NETWORK_UNAVAILABLE') {
+        store.dispatch({ type: 'server/status', status: 'disconnected' });
+      }
+      if (payload.code === 'STATUS_HTTP_ERROR' || payload.code === 'COMMAND_HTTP_ERROR') {
+        store.dispatch({ type: 'server/status', status: 'error' });
+      }
+      break;
+    case 'commandAck':
+      store.dispatch({ type: 'server/status', status: 'connected' });
+      break;
+    default:
+      break;
+  }
+}
+
+async function handleCommand(action) {
+  store.dispatch({ type: 'command/sent', action, at: new Date().toISOString() });
+  try {
+    await pod.sendCommand(action);
+  } catch {
+  }
+}
+
+bindDeviceControls(deviceRoot, handleCommand);
+bindDashboardControls(dashboardRoot, {
+  onToggleNetwork() {
+    const next = !store.getState().networkAvailable;
+    pod.setNetworkAvailable(next);
+    if (next) {
+      pod.fetchStatus().catch(() => {});
+    }
+  },
+  onDropWebSocket() {
+    pod.dropWebSocket();
+  },
+  onClearLog() {
+    store.dispatch({ type: 'log/clear' });
+  }
+});
+bindKeyboard(document, handleCommand);
+
+pod.connect().catch((err) => {
+  store.dispatch({ type: 'log/add', level: 'error', kind: 'error', message: 'Initial connect failed: ' + err.message, at: new Date().toISOString() });
+  store.dispatch({ type: 'server/status', status: 'disconnected' });
+});
+
+window.pixelCompanionStudio = { store, device: pod, Actions };

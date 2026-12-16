@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Satellite pastel abstract album art">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dcecf4"/>
+      <stop offset="100%" stop-color="#e7deef"/>
+    </linearGradient>
+    <linearGradient id="planet" x1="0.2" y1="0.2" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff3e6"/>
+      <stop offset="100%" stop-color="#f0cfc8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="url(#bg)"/>
+  <g fill="#fff8f2">
+    <circle cx="96" cy="112" r="3"/><circle cx="148" cy="86" r="2.5"/><circle cx="420" cy="96" r="3"/>
+    <circle cx="456" cy="160" r="2.5"/><circle cx="402" cy="422" r="3"/><circle cx="118" cy="430" r="2.5"/>
+    <circle cx="74" cy="332" r="2"/><circle cx="332" cy="72" r="2"/>
+  </g>
+  <circle cx="286" cy="266" r="112" fill="url(#planet)"/>
+  <circle cx="244" cy="230" r="18" fill="#eabfb8" opacity="0.45"/>
+  <circle cx="332" cy="298" r="24" fill="#eabfb8" opacity="0.35"/>
+  <circle cx="300" cy="340" r="12" fill="#eabfb8" opacity="0.35"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M120 330c40-70 140-120 260-120 26 0 50 2 72 8" stroke="#b9a9cf" stroke-width="10" opacity="0.5"/>
+    <path d="M120 330c40-40 140-72 260-72 26 0 50 2 72 8" stroke="#f2f7fb" stroke-width="6" opacity="0.9"/>
+  </g>
+  <g transform="translate(154 304) rotate(-18)">
+    <rect x="0" y="18" width="54" height="30" rx="8" fill="#f7efe8" stroke="#d7c9df" stroke-width="3"/>
+    <rect x="54" y="26" width="20" height="14" rx="4" fill="#d7c9df"/>
+    <rect x="74" y="10" width="60" height="46" rx="10" fill="#fff8f3" stroke="#d7c9df" stroke-width="3"/>
+    <rect x="134" y="26" width="20" height="14" rx="4" fill="#d7c9df"/>
+    <rect x="154" y="18" width="54" height="30" rx="8" fill="#f7efe8" stroke="#d7c9df" stroke-width="3"/>
+    <circle cx="104" cy="33" r="8" fill="#e8bfd0"/>
+    <path d="M12 22v22M24 20v26M36 20v26M166 22v22M178 20v26M190 20v26" stroke="#d7c9df" stroke-width="2"/>
+  </g>
+  <circle cx="132" cy="156" r="42" fill="#fff5cf" opacity="0.75"/>
+  <circle cx="132" cy="156" r="26" fill="#ffeaa8" opacity="0.8"/>
+  <rect x="44" y="44" width="424" height="424" rx="56" fill="none" stroke="#fff7f5" stroke-width="4" opacity="0.7"/>
+</svg>

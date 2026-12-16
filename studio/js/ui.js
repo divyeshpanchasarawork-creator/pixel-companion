@@ -1,0 +1,237 @@
+import { formatTime } from './protocol.js';
+import { selectDisplayModel } from './state-store.js';
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function statusLabel(status) {
+  const map = {
+    connected: 'Connected',
+    disconnected: 'Disconnected',
+    connecting: 'Connecting',
+    reconnecting: 'Reconnecting',
+    error: 'Error'
+  };
+  return map[status] || String(status || 'Unknown');
+}
+
+function statusTone(status) {
+  if (status === 'connected') return 'good';
+  if (status === 'connecting' || status === 'reconnecting') return 'warn';
+  return 'bad';
+}
+
+export function renderDevice(root, state) {
+  const model = selectDisplayModel(state);
+  const title = model.title || 'Nothing playing';
+  const artist = model.artist || '—';
+  const album = model.album || '—';
+  const duration = model.durationSeconds || 0;
+  const position = Math.min(model.positionSeconds || 0, duration || (model.positionSeconds || 0));
+  const progress = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  const playing = model.playbackState === 'PLAYING';
+  const art = model.artworkUrl || '';
+  const volume = Math.max(0, Math.min(100, Math.round(Number.isFinite(model.volume) ? model.volume : 0)));
+  const wifi = model.networkAvailable && (model.wsConnection === 'connected' || model.serverConnection === 'connected');
+  const connLabel = wifi ? 'Connected' : 'Offline';
+  const connClass = wifi ? 'is-online' : 'is-offline';
+
+  root.innerHTML = `
+    <div class="device">
+      <div class="device-screen" data-testid="device-screen">
+        <div class="device-top">
+          <span class="device-label">Pixel Companion</span>
+          <span class="status-pill ${connClass}" aria-label="Wi-Fi ${connLabel.toLowerCase()}" data-testid="wifi-indicator">
+            <span class="status-dot" aria-hidden="true"></span>${connLabel}
+          </span>
+        </div>
+        <div class="now-playing">
+          <div class="artwork">
+            ${art ? `<img src="${escapeHtml(art)}" alt="Album artwork for ${escapeHtml(album)}" data-testid="artwork"/>` : `<span data-testid="artwork">No Art</span>`}
+          </div>
+          <div class="track-meta">
+            <p class="track-title" data-testid="song-title">${escapeHtml(title)}</p>
+            <p class="track-artist" data-testid="song-artist">${escapeHtml(artist)}</p>
+            <p class="track-album">${escapeHtml(album)}</p>
+          </div>
+        </div>
+        <div class="progress">
+          <div class="progress-time">
+            <span data-testid="time-current">${formatTime(position)}</span>
+            <span data-testid="time-total">${formatTime(duration)}</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Playback progress" aria-valuemin="0" aria-valuemax="${duration}" aria-valuenow="${Math.floor(position)}">
+            <div class="progress-fill" style="width:${progress}%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="transport" aria-label="Playback controls">
+        <button class="icon-btn" data-action="PREVIOUS" aria-label="Previous" data-testid="btn-previous">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM20 6l-9 6 9 6z"/></svg>
+        </button>
+        <button class="icon-btn icon-btn-primary" data-action="TOGGLE_PLAY" aria-label="${playing ? 'Pause' : 'Play'}" data-testid="btn-play">
+          ${playing
+            ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h3v12H7zM14 6h3v12h-3z"/></svg>'
+            : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>'}
+        </button>
+        <button class="icon-btn" data-action="NEXT" aria-label="Next" data-testid="btn-next">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM4 6l9 6-9 6z"/></svg>
+        </button>
+      </div>
+
+      <div class="volume-row" aria-label="Volume">
+        <span class="volume-label">Volume</span>
+        <div class="volume-track"><div class="volume-fill" style="width:${volume}%"></div></div>
+        <span class="volume-value" data-testid="volume-value">${volume}</span>
+      </div>
+      <div class="transport" style="justify-content:flex-start; gap:8px; margin-top:-4px;">
+        <button class="btn" data-action="VOLUME_DOWN" aria-label="Volume down" data-testid="btn-vol-down">Volume down</button>
+        <button class="btn" data-action="VOLUME_UP" aria-label="Volume up" data-testid="btn-vol-up">Volume up</button>
+      </div>
+    </div>
+  `;
+}
+
+export function renderDashboard(root, state) {
+  const np = state.nowPlaying || {};
+  const song = np.song || {};
+  const logs = state.logs || [];
+  const commandLog = logs.filter((e) => e.kind === 'command' || e.kind === 'action').slice(-50).reverse();
+  const protocolLog = logs.filter((e) => e.kind !== 'command' && e.kind !== 'action').slice(-50).reverse();
+  const lastCommand = state.lastCommand || (commandLog[0] ? commandLog[0].message : 'None');
+
+  root.innerHTML = `
+    <div class="dashboard">
+      <div class="cards">
+        <div class="card">
+          <span class="card-label">Server</span>
+          <span class="card-value ${statusTone(state.serverConnection)}" data-testid="status-server">${statusLabel(state.serverConnection)}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Provider</span>
+          <span class="card-value mono">${escapeHtml(state.provider || 'unknown')}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Device</span>
+          <span class="card-value ${statusTone(state.simulatedDeviceConnection)}" data-testid="status-device">${statusLabel(state.simulatedDeviceConnection)}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">WebSocket</span>
+          <span class="card-value ${statusTone(state.wsConnection)}" data-testid="status-ws">${statusLabel(state.wsConnection)}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Last command</span>
+          <span class="card-value mono" data-testid="info-last-command">${escapeHtml(lastCommand || 'None')}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Song</span>
+          <span class="card-value" data-testid="info-song">${escapeHtml(song.title || 'None')}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Playback</span>
+          <span class="card-value" data-testid="info-playback">${escapeHtml(np.playbackState || 'PAUSED')}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Volume</span>
+          <span class="card-value" data-testid="info-volume">${Math.round(Number.isFinite(np.volume) ? np.volume : 0)}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Network</span>
+          <span class="card-value">${state.networkAvailable ? 'Available' : 'Disconnected'}</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" data-dash-action="toggle-network" data-testid="dash-toggle-network">${state.networkAvailable ? 'Simulate network off' : 'Restore network'}</button>
+        <button class="btn" data-dash-action="drop-ws" data-testid="dash-drop-ws">Disconnect WS</button>
+        <button class="btn" data-dash-action="clear-log" data-testid="dash-clear-log">Clear log</button>
+      </div>
+      ${state.provider === 'youtube-music-bridge' && (song.title || '') === 'Waiting for YouTube Music' ? '<p class="muted">Bridge mode is active. Open <code>https://music.youtube.com</code> with the extension loaded and play a track.</p>' : ''}
+
+      <div class="log-grid">
+        <div class="log-panel">
+          <div class="log-head">Commands</div>
+          <ul class="log-list" data-testid="log-list" aria-live="polite">
+            ${commandLog.length === 0 ? '<li class="log-empty">No commands yet.</li>' : commandLog.map(renderLog).join('')}
+          </ul>
+        </div>
+        <div class="log-panel">
+          <div class="log-head">Protocol / state</div>
+          <ul class="log-list" aria-live="polite">
+            ${protocolLog.length === 0 ? '<li class="log-empty">No messages yet.</li>' : protocolLog.map(renderLog).join('')}
+          </ul>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderLog(entry) {
+  const time = formatLogTime(entry.at);
+  return `
+    <li class="log-item">
+      <div class="log-meta">
+        <span class="log-time">${escapeHtml(time)}</span>
+        <span class="log-kind">${escapeHtml(entry.level || entry.kind || 'info')}</span>
+      </div>
+      <div class="log-msg ${entry.kind === 'ws' || entry.kind === 'http' ? 'mono' : ''}">${escapeHtml(entry.message || '')}</div>
+    </li>
+  `;
+}
+
+function formatLogTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+export function bindDeviceControls(root, onCommand) {
+  root.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    if (action) onCommand(action);
+  });
+}
+
+export function bindDashboardControls(root, handlers) {
+  root.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-dash-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-dash-action');
+    if (action === 'toggle-network') handlers.onToggleNetwork();
+    if (action === 'drop-ws') handlers.onDropWebSocket();
+    if (action === 'clear-log') handlers.onClearLog();
+  });
+}
+
+export function bindKeyboard(doc, onCommand) {
+  const handler = (event) => {
+    if (event.defaultPrevented) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const tag = (event.target && event.target.tagName) ? event.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target.isContentEditable) return;
+    const map = {
+      ArrowLeft: 'PREVIOUS',
+      ArrowRight: 'NEXT',
+      ArrowUp: 'VOLUME_UP',
+      ArrowDown: 'VOLUME_DOWN',
+      ' ': 'TOGGLE_PLAY',
+      Spacebar: 'TOGGLE_PLAY'
+    };
+    const action = map[event.key];
+    if (!action) return;
+    event.preventDefault();
+    onCommand(action);
+  };
+  doc.addEventListener('keydown', handler);
+  return () => doc.removeEventListener('keydown', handler);
+}

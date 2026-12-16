@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Pixel Companion YouTube Music Bridge",
+  "version": "0.1.0",
+  "description": "Bridges YouTube Music playback state to the local Pixel Companion server.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

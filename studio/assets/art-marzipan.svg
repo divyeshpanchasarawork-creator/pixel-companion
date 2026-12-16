@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Marzipan geometric pastel album art">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7efe3"/>
+      <stop offset="100%" stop-color="#eadfef"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="url(#bg)"/>
+  <g transform="translate(256 256)">
+    <circle r="168" fill="#fff8f2" opacity="0.75"/>
+    <path d="M0-150 A150 150 0 0 1 130-75 L0 0z" fill="#f0cfc2"/>
+    <path d="M130-75 A150 150 0 0 1 150 0 L0 0z" fill="#ead8a8"/>
+    <path d="M150 0 A150 150 0 0 1 130 75 L0 0z" fill="#d8e6d7"/>
+    <path d="M130 75 A150 150 0 0 1 0 150 L0 0z" fill="#cfe0ea"/>
+    <path d="M0 150 A150 150 0 0 1-130 75 L0 0z" fill="#d9d1ea"/>
+    <path d="M-130 75 A150 150 0 0 1-150 0 L0 0z" fill="#f2dccf"/>
+    <path d="M-150 0 A150 150 0 0 1-130-75 L0 0z" fill="#e9eedc"/>
+    <path d="M-130-75 A150 150 0 0 1 0-150 L0 0z" fill="#f3e3bf"/>
+    <circle r="62" fill="#fffaf6"/>
+    <circle r="28" fill="#e8bfd0"/>
+    <circle r="10" fill="#fffaf6"/>
+  </g>
+  <g stroke="#fffaf6" stroke-width="6" opacity="0.9">
+    <line x1="256" y1="106" x2="256" y2="406"/>
+    <line x1="106" y1="256" x2="406" y2="256"/>
+    <line x1="150" y1="150" x2="362" y2="362"/>
+    <line x1="362" y1="150" x2="150" y2="362"/>
+  </g>
+  <g fill="#8d7fa3" opacity="0.12">
+    <circle cx="86" cy="92" r="10"/><circle cx="430" cy="420" r="14"/><circle cx="442" cy="108" r="8"/>
+  </g>
+  <rect x="44" y="44" width="424" height="424" rx="56" fill="none" stroke="#fff7f5" stroke-width="4" opacity="0.7"/>
+</svg>

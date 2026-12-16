@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Glasshouse botanical pastel album art">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eef4e8"/>
+      <stop offset="100%" stop-color="#dce8df"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#b9d9c7"/>
+      <stop offset="100%" stop-color="#86b7a3"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="url(#bg)"/>
+  <g opacity="0.5" fill="#fffaf3">
+    <circle cx="110" cy="120" r="50"/><circle cx="410" cy="150" r="38"/><circle cx="350" cy="90" r="26"/>
+  </g>
+  <path d="M256 430c-10-70-60-110-120-150 10-60 50-100 120-130 70 30 110 70 120 130-60 40-110 80-120 150z" fill="#f3eee9" stroke="#d9d3cf" stroke-width="6"/>
+  <path d="M256 430V150" stroke="#d9d3cf" stroke-width="5"/>
+  <path d="M256 230c-40-10-70-40-90-80M256 280c45-10 82-44 102-90M256 330c-34-8-62-30-82-62" stroke="#d9d3cf" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <g>
+    <path d="M170 300c-50-10-86-42-104-92 58 2 102 26 128 78-6 8-14 12-24 14z" fill="url(#leaf)"/>
+    <path d="M332 260c52-8 92-40 112-92-60 0-106 24-134 78 6 8 14 12 22 14z" fill="#a8ccb8"/>
+    <path d="M210 210c-30-38-42-82-34-132 52 24 84 62 96 118-18 10-38 14-62 14z" fill="#9fc2ae"/>
+    <path d="M300 210c30-40 42-86 32-136-54 24-86 64-98 122 18 10 40 14 66 14z" fill="#b7d8c8"/>
+    <path d="M214 360c-36 18-76 20-120 6 24-44 60-72 110-84 10 24 14 50 10 78z" fill="#b3d3c3"/>
+    <path d="M300 360c36 18 76 20 120 6-24-44-60-72-110-84-10 24-14 50-10 78z" fill="#95bea9"/>
+  </g>
+  <ellipse cx="256" cy="438" rx="118" ry="18" fill="#b9cdbf" opacity="0.45"/>
+  <rect x="44" y="44" width="424" height="424" rx="56" fill="none" stroke="#fff7f5" stroke-width="4" opacity="0.7"/>
+</svg>

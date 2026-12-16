@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Companion Bridge Options</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 24px; color: #2f2940; max-width: 560px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { font-size: 13px; color: #5f5870; margin: 0 0 16px; line-height: 1.5; }
+    label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+    input { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid #d8d2e2; border-radius: 8px; box-sizing: border-box; }
+    .row { display: flex; gap: 10px; margin-top: 14px; align-items: center; }
+    button { padding: 10px 14px; font-size: 13px; font-weight: 700; border-radius: 8px; border: 1px solid #d8d2e2; background: #f6f2f8; cursor: pointer; }
+    #status { font-size: 12px; color: #5f7a6a; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Pixel Companion Bridge</h1>
+  <p>Set the local Pixel Companion companion WebSocket URL. This must match the port your companion server is running on.</p>
+  <label for="bridgeUrl">Bridge WebSocket URL</label>
+  <input id="bridgeUrl" type="text" spellcheck="false" placeholder="ws://localhost:7123/ws/bridge/youtube-music">
+  <div class="row">
+    <button id="save" type="button">Save</button>
+    <button id="reset" type="button">Reset default</button>
+    <span id="status"></span>
+  </div>
+  <script src="options.js"></script>
+</body>
+</html>
