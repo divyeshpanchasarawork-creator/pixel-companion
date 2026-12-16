@@ -114,15 +114,18 @@ export function renderDashboard(root, state) {
       <div class="card" style="grid-column:1/-1;">
         <span class="card-label">Setup</span>
         <div class="log-msg" style="margin-top:8px; line-height:1.7;">
-          1. Pixel Companion: <strong>${statusLabel(state.serverConnection)}</strong><br>
-          2. Browser bridge: <strong>${bridgeNeeded ? (state.bridgeConnected ? 'Connected' : 'Not connected') : 'Not needed (simulated mode)'}</strong>${bridgeNeeded && !state.bridgeConnected ? ' — open <a href="https://music.youtube.com/" target="_blank" rel="noreferrer">YouTube Music</a> and load the extension.' : ''}<br>
-          3. Music: <strong>${escapeHtml(song.title || 'Waiting')}</strong>
+          1. Pixel Companion: <strong>${statusLabel(state.serverConnection)}</strong> <span style="color:var(--muted)">(run <code>Start Pixel Pod.command</code>)</span><br>
+          2. Browser bridge: <strong>${bridgeNeeded ? (state.bridgeConnected ? 'Connected' : 'Not connected') : 'Not needed (simulated mode)'}</strong>${bridgeNeeded && !state.bridgeConnected ? ' — install/load the Pixel Companion Bridge extension, then open <a href="https://music.youtube.com/" target="_blank" rel="noreferrer">YouTube Music</a> and play a song.' : ''}<br>
+          3. Music: <strong>${escapeHtml(song.title || (bridgeNeeded ? 'Waiting for YouTube Music' : 'Waiting'))}</strong>
         </div>
         <div class="controls" style="margin-top:12px; padding-top:0;">
-          <a class="btn" href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
-          <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, and select the browser-extension folder." onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText); this.textContent='Install steps copied'; setTimeout(()=>this.textContent='Copy extension install steps',1400);">Copy extension install steps</button>
+          <a class="btn btn-primary" href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
+          <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, then select the browser-extension folder from Pixel Companion." onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText); this.textContent='Install steps copied'; setTimeout(()=>this.textContent='Copy extension install steps',1400);">Copy extension install steps</button>
         </div>
       </div>
+      <details class="card" style="grid-column:1/-1;">
+        <summary style="cursor:pointer; font-size:13px; font-weight:600; color:var(--muted);">Advanced details</summary>
+        <div style="margin-top:14px;">
       <div class="cards">
         <div class="card">
           <span class="card-label">Server</span>
@@ -187,6 +190,8 @@ export function renderDashboard(root, state) {
           </ul>
         </div>
       </div>
+        </div>
+      </details>
     </div>
   `;
 }

@@ -22,15 +22,14 @@ Pixel Pod is a local music-companion project (ESP32 device + desktop Studio + br
 - The UI stores no user data (no localStorage/cookies).
 - The browser extension stores only the local bridge URL in `chrome.storage.local`.
 
-## Run
+## Run (easy)
 Requirements: Java 21.
 
+- Double-click `Start Pixel Pod.command` (macOS), or run:
 ```bash
-cd companion
-../mvnw spring-boot:run
+./mvnw -pl companion spring-boot:run
 ```
-
-Open: `http://127.0.0.1:7123/studio/`
+- Studio opens at: `http://127.0.0.1:7123/studio/`
 
 ## Config
 Environment variables:

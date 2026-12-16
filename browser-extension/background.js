@@ -38,8 +38,9 @@ async function refreshYouTubeTab() {
 async function updateBadge() {
   const ok = state.companionConnected && state.youtubeTab;
   try {
-    await chrome.action.setBadgeText({ text: ok ? '' : '' });
-    await chrome.action.setTitle({ title: ok ? 'Pixel Companion Bridge: Connected' : 'Pixel Companion Bridge: Not connected' });
+    await chrome.action.setBadgeText({ text: ok ? '' : ' ' });
+    await chrome.action.setBadgeBackgroundColor({ color: ok ? '#1f7a45' : '#d2d2d7' });
+    await chrome.action.setTitle({ title: ok ? 'Pixel Companion Bridge: Connected' : 'Pixel Companion Bridge: Open YouTube Music' });
   } catch {}
 }
 
