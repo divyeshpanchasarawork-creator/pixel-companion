@@ -1,7 +1,3 @@
-const DEFAULT_BRIDGE_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
-let bridgeUrl = DEFAULT_BRIDGE_URL;
-let socket = null;
-let reconnectTimer = null;
 let lastSent = '';
 
 function qs(selectors) {
@@ -32,9 +28,30 @@ function clampVolume(value) {
   return Math.max(0, Math.min(100, Math.round(num)));
 }
 
+function getVolumeSlider() {
+  return qs([
+    'ytmusic-player-bar #volume-slider',
+    '#volume-slider',
+    'ytmusic-player-bar tp-yt-paper-slider#volume-slider',
+    'tp-yt-paper-slider#volume-slider',
+    '#expand-volume-slider'
+  ]);
+}
+
+function getVolume() {
+  const slider = getVolumeSlider();
+  if (slider) {
+    const raw = slider.value ?? slider.getAttribute?.('value') ?? slider.getAttribute?.('aria-valuenow');
+    const value = Number(raw);
+    if (Number.isFinite(value)) return clampVolume(value);
+  }
+  const video = document.querySelector('video');
+  if (video && typeof video.volume === 'number') return clampVolume(video.volume * 100);
+  return 50;
+}
+
 function getPlaybackState() {
   const video = document.querySelector('video');
-  const playerBar = qs(['ytmusic-player-bar', 'ytmusic-app-layout ytmusic-player-bar']);
   const title = textFrom(qs(['ytmusic-player-bar .title', '.ytmusic-player-bar .title', '.title.ytmusic-player-bar']));
   const subtitle = textFrom(qs(['ytmusic-player-bar .byline', '.ytmusic-player-bar .byline', '.byline.ytmusic-player-bar']));
   const subtitleParts = subtitle.split('•').map((part) => part.trim()).filter(Boolean);
@@ -54,7 +71,7 @@ function getPlaybackState() {
       if (parsedDur) durationSeconds = parsedDur;
     }
   }
-  const volume = video && typeof video.volume === 'number' ? clampVolume(video.volume * 100) : 50;
+  const volume = getVolume();
   const playbackState = video && !video.paused ? 'PLAYING' : 'PAUSED';
   const id = (title + '|' + artist).toLowerCase().replace(/\s+/g, '-').slice(0, 120) || 'ytm-unknown';
   return {
@@ -70,21 +87,6 @@ function getPlaybackState() {
   };
 }
 
-function send(message) {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify(message));
-}
-
-function sendState(force) {
-  const payload = getPlaybackState();
-  if (!payload.title) return;
-  const serialized = JSON.stringify(payload);
-  if (!force && serialized === lastSent) return;
-  lastSent = serialized;
-  send({ type: 'BRIDGE_STATE', payload });
-  try { chrome.runtime.sendMessage({ type: 'bridge:nowPlaying', nowPlaying: { title: payload.title, artist: payload.artist, playbackState: payload.playbackState } }); } catch (_) {}
-}
-
 function clickButton(selectors) {
   const node = qs(selectors);
   if (!node) return false;
@@ -93,10 +95,37 @@ function clickButton(selectors) {
 }
 
 function setVolume(nextVolume) {
+  const next = clampVolume(nextVolume);
+  let applied = false;
+  const slider = getVolumeSlider();
+  if (slider) {
+    try {
+      slider.value = next;
+      if (typeof slider.setAttribute === 'function') slider.setAttribute('value', String(next));
+      if ('immediateValue' in slider) slider.immediateValue = next;
+      slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      slider.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      slider.dispatchEvent(new CustomEvent('immediate-value-change', { bubbles: true, composed: true, detail: { value: next } }));
+      slider.dispatchEvent(new CustomEvent('immediate-value-changed', { bubbles: true, composed: true, detail: { value: next } }));
+      slider.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: next } }));
+      applied = true;
+    } catch (_) {
+      // fall back to media element
+    }
+  }
   const video = document.querySelector('video');
-  if (!video) return false;
-  video.volume = clampVolume(nextVolume) / 100;
-  return true;
+  if (video) {
+    try { video.volume = next / 100; applied = true; } catch (_) {}
+    if (next > 0 && video.muted) {
+      try { video.muted = false; } catch (_) {}
+    }
+  }
+  return applied;
+}
+
+function changeVolume(direction) {
+  const delta = direction === 'up' ? 10 : -10;
+  return setVolume(getVolume() + delta);
 }
 
 function handleCommand(action) {
@@ -124,124 +153,47 @@ function handleCommand(action) {
       ok = clickButton(['.previous-button', '#left-controls .previous-button', 'tp-yt-paper-icon-button.previous-button']);
       break;
     case 'VOLUME_UP':
-      ok = setVolume(getPlaybackState().volume + 10);
+      ok = changeVolume('up');
       break;
     case 'VOLUME_DOWN':
-      ok = setVolume(getPlaybackState().volume - 10);
+      ok = changeVolume('down');
       break;
     default:
       ok = false;
   }
-  setTimeout(() => sendState(true), 250);
   return ok;
 }
 
-function reportStatus(connected, error) {
+function sendState(force) {
+  const payload = getPlaybackState();
+  if (!payload.title) return;
+  const serialized = JSON.stringify(payload);
+  if (!force && serialized === lastSent) return;
+  lastSent = serialized;
   try {
     chrome.runtime.sendMessage({
-      type: 'bridge:status',
-      connected: Boolean(connected),
-      error: error || '',
-      nowPlaying: getPlaybackState()
+      type: 'bridge:state',
+      payload,
+      nowPlaying: { title: payload.title, artist: payload.artist, playbackState: payload.playbackState }
     });
   } catch (_) {}
 }
 
-function connect() {
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  try {
-    socket = new WebSocket(bridgeUrl);
-  } catch (_) {
-    reportStatus(false, 'Invalid bridge URL');
-    scheduleReconnect();
-    return;
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || !message.type) return false;
+  if (message.type === 'ytm:command') {
+    const ok = handleCommand(message.action);
+    setTimeout(() => sendState(true), 120);
+    setTimeout(() => sendState(true), 500);
+    sendResponse({ ok });
+    return true;
   }
-  socket.addEventListener('open', () => {
-    send({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.2.0' });
-    sendState(true);
-    reportStatus(true, '');
-  });
-  socket.addEventListener('message', (event) => {
-    try {
-      const message = JSON.parse(event.data);
-      if (message.type === 'BRIDGE_COMMAND') {
-        const ok = handleCommand(message.action);
-        send({ type: 'BRIDGE_ACK', requestId: message.requestId, action: message.action, ok });
-      }
-    } catch (_) {
-    }
-  });
-  socket.addEventListener('close', () => {
-    reportStatus(false, 'Disconnected');
-    scheduleReconnect();
-  });
-  socket.addEventListener('error', () => {
-    reportStatus(false, 'Connection error');
-    try { socket.close(); } catch (_) {}
-  });
-}
-
-function scheduleReconnect() {
-  if (reconnectTimer) return;
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    connect();
-  }, 2000);
-}
-
-function start() {
-  setInterval(() => {
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      connect();
-      return;
-    }
-    sendState(false);
-  }, 1000);
-  connect();
-}
-
-try {
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message && message.type === 'bridge:retry') {
-      if (socket) { try { socket.close(); } catch (_) {} }
-      connect();
-      sendResponse({ ok: true });
-      return true;
-    }
-    return false;
-  });
-} catch (_) {}
-
-function isAllowedBridgeUrl(value) {
-  try {
-    const url = new URL(value);
-    const isLocalHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-    return (url.protocol === 'ws:' || url.protocol === 'wss:') && isLocalHost && url.pathname === '/ws/bridge/youtube-music';
-  } catch {
-    return false;
+  if (message.type === 'ytm:getState') {
+    sendResponse({ ok: true, state: getPlaybackState() });
+    return true;
   }
-}
+  return false;
+});
 
-function loadConfigAndStart() {
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.get({ bridgeUrl: DEFAULT_BRIDGE_URL }, (result) => {
-      if (result && typeof result.bridgeUrl === 'string' && isAllowedBridgeUrl(result.bridgeUrl.trim())) {
-        bridgeUrl = result.bridgeUrl.trim();
-      }
-      start();
-    });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes.bridgeUrl) return;
-      const next = changes.bridgeUrl.newValue;
-      if (typeof next !== 'string' || !isAllowedBridgeUrl(next.trim()) || next.trim() === bridgeUrl) return;
-      bridgeUrl = next.trim();
-      if (socket) {
-        try { socket.close(); } catch (_) {}
-      }
-    });
-    return;
-  }
-  start();
-}
-
-loadConfigAndStart();
+setInterval(() => sendState(false), 1000);
+sendState(true);

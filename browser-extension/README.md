@@ -7,7 +7,7 @@ By Divyesh Panchasara.
 ## What it does
 - Reads now-playing state from `https://music.youtube.com`
 - Sends play/pause/next/previous/volume commands to the YouTube Music tab
-- Connects only to a local Pixel Companion bridge URL (`ws://127.0.0.1:7123/ws/bridge/youtube-music`)
+- Connects only to a local Pixel Companion bridge URL (`ws://pixelpod.local/ws/bridge/youtube-music`)
 
 ## Install (local)
 1. Start Pixel Companion in YouTube Music mode:

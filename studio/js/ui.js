@@ -87,10 +87,11 @@ export function renderDevice(root, state) {
       </div>
 
       <div class="volume-row" aria-label="Volume">
-        <span class="volume-label">Volume</span>
+        <span class="volume-label">Tab volume</span>
         <div class="volume-track"><div class="volume-fill" style="width:${volume}%"></div></div>
         <span class="volume-value" data-testid="volume-value">${volume}</span>
       </div>
+      <div class="log-msg" style="margin-top:-2px; margin-bottom:8px;">Controls YouTube Music tab only. System volume is not changed.</div>
       <div class="transport" style="justify-content:flex-start; gap:8px; margin-top:-4px;">
         <button class="btn" data-action="VOLUME_DOWN" aria-label="Volume down" data-testid="btn-vol-down">Volume down</button>
         <button class="btn" data-action="VOLUME_UP" aria-label="Volume up" data-testid="btn-vol-up">Volume up</button>

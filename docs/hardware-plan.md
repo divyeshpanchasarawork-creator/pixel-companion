@@ -1,5 +1,8 @@
 # Hardware / Deployment Plan
 
+## Current implementation
+Firmware skeleton is in `firmware/esp32/` (PlatformIO). It provides Wi-Fi setup portal (AP `PixelPod-Setup-XXXX` at `192.168.4.1`), saves Wi-Fi locally in NVS, reconnects on boot, mDNS `pixelpod.local`, and exposes the bridge WebSocket at `ws://pixelpod.local/ws/bridge/youtube-music` on port 80. OLED + 3 buttons + encoder wiring/pins are in `firmware/esp32/include/config.h`. The Chrome extension now connects to `pixelpod.local` by default (settings allow local IP fallback).
+
 ## Target setup
 - ESP32 (with display + buttons/encoder) connects over Wi-Fi to the companion running on your laptop.
 - Companion is the source of truth for commands/state; ESP32 is a client.

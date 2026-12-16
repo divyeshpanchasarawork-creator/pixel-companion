@@ -24,11 +24,11 @@ async function refresh() {
   if (companion && yt) {
     setStatus('ok', 'Connected', 'Pixel Companion is ready. Play music in YouTube Music.');
   } else if (!companion && yt) {
-    setStatus('bad', 'Companion not found', 'Start Pixel Companion on this computer, then click Retry.');
+    setStatus('bad', 'Pixel Pod not found', 'Turn Pixel Pod on (same Wi-Fi), then click Retry.');
   } else if (companion && !yt) {
-    setStatus('warn', 'Open YouTube Music', 'Companion is running. Open YouTube Music to start.');
+    setStatus('warn', 'Open YouTube Music', 'Pixel Pod is connected. Open YouTube Music and play a song.');
   } else {
-    setStatus('bad', 'Not connected', 'Start Pixel Companion and open YouTube Music.');
+    setStatus('bad', 'Not connected', 'Turn Pixel Pod on and open YouTube Music.');
   }
 }
 

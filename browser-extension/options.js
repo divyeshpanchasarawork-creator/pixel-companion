@@ -1,13 +1,18 @@
-const DEFAULT_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
-const KEY = 'bridgeUrl';
+const DEFAULT_URL = 'ws://pixelpod.local/ws/bridge/youtube-music';
 const statusEl = document.getElementById('status');
 const input = document.getElementById('bridgeUrl');
 
 function isAllowedBridgeUrl(value) {
   try {
     const url = new URL(value);
-    const isLocalHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-    return (url.protocol === 'ws:' || url.protocol === 'wss:') && isLocalHost && url.pathname === '/ws/bridge/youtube-music';
+    const host = url.hostname;
+    const allowedHost =
+      host === 'localhost' || host === '127.0.0.1' || host === 'pixelpod.local' ||
+      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
+      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host);
+    const allowedPath = url.pathname === '/ws/bridge/youtube-music' || url.pathname === '/ws/bridge/youtube-music/';
+    return (url.protocol === 'ws:' || url.protocol === 'wss:') && allowedHost && allowedPath;
   } catch {
     return false;
   }
@@ -18,28 +23,34 @@ function show(message, isError) {
   statusEl.className = isError ? 'error' : 'ok';
 }
 
-chrome.storage.local.get([KEY], (result) => {
-  input.value = result[KEY] || DEFAULT_URL;
+chrome.runtime.sendMessage({ type: 'options:getUrl' }, (res) => {
+  input.value = (res && res.url) || DEFAULT_URL;
 });
 
 document.getElementById('save').addEventListener('click', () => {
   const value = input.value.trim();
   if (!isAllowedBridgeUrl(value)) {
-    show('Use a local URL like ws://127.0.0.1:7123/ws/bridge/youtube-music.', true);
+    show('Use a local URL like ws://pixelpod.local/ws/bridge/youtube-music or a local IP.', true);
     return;
   }
-  chrome.storage.local.set({ [KEY]: value }, () => show('Saved. Reload your YouTube Music tab.', false));
+  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: value }, (res) => {
+    if (res && res.ok) show('Saved. The extension will connect to the Pixel Pod.', false);
+    else show((res && res.error) || 'Could not save.', true);
+  });
 });
 
 document.getElementById('reset').addEventListener('click', () => {
   input.value = DEFAULT_URL;
-  chrome.storage.local.set({ [KEY]: DEFAULT_URL }, () => show('Reset to default.', false));
+  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: DEFAULT_URL }, (res) => {
+    if (res && res.ok) show('Reset to default (pixelpod.local).', false);
+    else show((res && res.error) || 'Could not reset.', true);
+  });
 });
 
 document.getElementById('test').addEventListener('click', () => {
   const value = input.value.trim();
   if (!isAllowedBridgeUrl(value)) {
-    show('Use a local URL like ws://127.0.0.1:7123/ws/bridge/youtube-music.', true);
+    show('Use a local URL like ws://pixelpod.local/ws/bridge/youtube-music.', true);
     return;
   }
   show('Testing connection…', false);
@@ -49,19 +60,19 @@ document.getElementById('test').addEventListener('click', () => {
     if (done) return;
     done = true;
     try { ws.close(); } catch {}
-    show('Could not connect. Make sure Pixel Companion is running.', true);
+    show('Could not connect. Make sure Pixel Pod is powered on and on the same Wi-Fi.', true);
   }, 2500);
   ws.addEventListener('open', () => {
     if (done) return;
     done = true;
     clearTimeout(timer);
     try { ws.close(); } catch {}
-    show('Connected to Pixel Companion.', false);
+    show('Connected to Pixel Pod.', false);
   });
   ws.addEventListener('error', () => {
     if (done) return;
     done = true;
     clearTimeout(timer);
-    show('Could not connect. Make sure Pixel Companion is running.', true);
+    show('Could not connect. Make sure Pixel Pod is powered on and on the same Wi-Fi.', true);
   });
 });
