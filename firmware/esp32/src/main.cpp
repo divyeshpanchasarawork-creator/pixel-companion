@@ -223,7 +223,7 @@ static void handleSave() {
   delay(800);
   WiFi.softAPdisconnect(true);
   dns.stop();
-  web.stop();
+  web.close();
   delay(300);
   ESP.restart();
 }
