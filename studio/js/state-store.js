@@ -21,6 +21,7 @@ export const initialState = Object.freeze({
     lastSeenAt: null
   },
   provider: 'unknown',
+  bridgeConnected: false,
   logs: []
 });
 
@@ -61,6 +62,9 @@ export function reducer(state, action) {
     }
     case 'provider/set': {
       return { ...state, provider: action.provider || state.provider };
+    }
+    case 'bridge/set': {
+      return { ...state, bridgeConnected: Boolean(action.connected) };
     }
     case 'device/status': {
       return { ...state, simulatedDeviceConnection: action.status };

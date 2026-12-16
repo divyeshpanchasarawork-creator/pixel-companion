@@ -1,4 +1,4 @@
-const DEFAULT_BRIDGE_URL = 'ws://localhost:7123/ws/bridge/youtube-music';
+const DEFAULT_BRIDGE_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
 let bridgeUrl = DEFAULT_BRIDGE_URL;
 let socket = null;
 let reconnectTimer = null;
@@ -82,6 +82,7 @@ function sendState(force) {
   if (!force && serialized === lastSent) return;
   lastSent = serialized;
   send({ type: 'BRIDGE_STATE', payload });
+  try { chrome.runtime.sendMessage({ type: 'bridge:nowPlaying', nowPlaying: { title: payload.title, artist: payload.artist, playbackState: payload.playbackState } }); } catch (_) {}
 }
 
 function clickButton(selectors) {
@@ -135,12 +136,30 @@ function handleCommand(action) {
   return ok;
 }
 
+function reportStatus(connected, error) {
+  try {
+    chrome.runtime.sendMessage({
+      type: 'bridge:status',
+      connected: Boolean(connected),
+      error: error || '',
+      nowPlaying: getPlaybackState()
+    });
+  } catch (_) {}
+}
+
 function connect() {
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  socket = new WebSocket(bridgeUrl);
+  try {
+    socket = new WebSocket(bridgeUrl);
+  } catch (_) {
+    reportStatus(false, 'Invalid bridge URL');
+    scheduleReconnect();
+    return;
+  }
   socket.addEventListener('open', () => {
-    send({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music' });
+    send({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.2.0' });
     sendState(true);
+    reportStatus(true, '');
   });
   socket.addEventListener('message', (event) => {
     try {
@@ -152,8 +171,12 @@ function connect() {
     } catch (_) {
     }
   });
-  socket.addEventListener('close', scheduleReconnect);
+  socket.addEventListener('close', () => {
+    reportStatus(false, 'Disconnected');
+    scheduleReconnect();
+  });
   socket.addEventListener('error', () => {
+    reportStatus(false, 'Connection error');
     try { socket.close(); } catch (_) {}
   });
 }
@@ -176,6 +199,18 @@ function start() {
   }, 1000);
   connect();
 }
+
+try {
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message && message.type === 'bridge:retry') {
+      if (socket) { try { socket.close(); } catch (_) {} }
+      connect();
+      sendResponse({ ok: true });
+      return true;
+    }
+    return false;
+  });
+} catch (_) {}
 
 function isAllowedBridgeUrl(value) {
   try {

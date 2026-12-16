@@ -49,6 +49,10 @@ public class MusicProviderRouter implements MusicProvider {
         return isBridgeProvider() ? "youtube-music-bridge" : "simulated";
     }
 
+    public boolean bridgeConnected() {
+        return isBridgeProvider() && bridgeMusicProvider.isBridgeConnected();
+    }
+
     private boolean isBridgeProvider() {
         return "youtube-music-bridge".equalsIgnoreCase(provider)
                 || "youtube".equalsIgnoreCase(provider)

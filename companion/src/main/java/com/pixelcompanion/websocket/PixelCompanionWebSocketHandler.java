@@ -111,6 +111,12 @@ public class PixelCompanionWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (DeviceNotFoundException | ProtocolViolationException | IllegalArgumentException exception) {
             sendError(session, envelope.deviceId(), envelope.requestId(), "COMMAND_REJECTED", exception.getMessage());
+        } catch (IllegalStateException exception) {
+            String code = "Bridge is not connected".equals(exception.getMessage()) ? "BRIDGE_NOT_CONNECTED" : "INVALID_STATE";
+            String detail = "Bridge is not connected".equals(exception.getMessage())
+                    ? "YouTube Music bridge is not connected. Open music.youtube.com with the extension loaded."
+                    : "Request could not be completed in current state";
+            sendError(session, envelope.deviceId(), envelope.requestId(), code, detail);
         } catch (Exception exception) {
             log.error("Failed to process WebSocket message", exception);
             sendError(session, envelope.deviceId(), envelope.requestId(), "INTERNAL_ERROR", "Unable to process message");

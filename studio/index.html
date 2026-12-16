@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pixel Companion</title>
+  <title>Pixel Pod Studio</title>
   <meta name="description" content="Pixel Companion desktop studio">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/styles.css">
@@ -12,18 +12,18 @@
   <div class="app">
     <header class="topbar">
       <div>
-        <p class="eyebrow">Pixel Companion</p>
+        <p class="eyebrow">Pixel Pod</p>
         <h1 class="title">Studio</h1>
       </div>
-      <p class="topbar-note">Local desktop companion for a Pixel device.</p>
+      <p class="topbar-note">Local companion for your Pixel Pod.</p>
     </header>
 
     <main class="layout">
       <section class="panel" aria-labelledby="device-heading">
         <div class="panel-head">
           <p class="eyebrow">Device</p>
-          <h2 id="device-heading">Pixel Companion</h2>
-          <p class="muted">Simulated device state. Actions use the same protocol as ESP32.</p>
+          <h2 id="device-heading">Pixel Pod</h2>
+          <p class="muted">Live device state. Controls use the same protocol as the real Pixel Pod.</p>
         </div>
         <div id="device-root"></div>
         <p class="keyboard-hint">Keys: Left/Right track, Space play/pause, Up/Down volume.</p>
@@ -31,9 +31,9 @@
 
       <section class="panel" aria-labelledby="dashboard-heading">
         <div class="panel-head">
-          <p class="eyebrow">Developer</p>
+          <p class="eyebrow">Setup</p>
           <h2 id="dashboard-heading">Status</h2>
-          <p class="muted">Local connection, device state, and protocol logs. For YouTube Music, run backend with <code>PIXELCOMPANION_PROVIDER=youtube-music-bridge</code> and load the browser extension.</p>
+          <p class="muted">Connect the browser bridge, open YouTube Music, and your Pixel Pod is ready to control playback.</p>
         </div>
         <div id="dashboard-root"></div>
       </section>

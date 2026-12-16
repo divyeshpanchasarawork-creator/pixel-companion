@@ -58,6 +58,16 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED", "Requested feature is not available", null);
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiError> illegalState(IllegalStateException exception) {
+        String message = exception.getMessage() == null ? "Service unavailable" : exception.getMessage();
+        if ("Bridge is not connected".equals(message)) {
+            return response(HttpStatus.SERVICE_UNAVAILABLE, "BRIDGE_NOT_CONNECTED",
+                    "YouTube Music bridge is not connected. Open music.youtube.com with the extension loaded.", null);
+        }
+        return response(HttpStatus.CONFLICT, "INVALID_STATE", "Request could not be completed in current state", null);
+    }
+
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     public ResponseEntity<ApiError> notFound(org.springframework.web.servlet.resource.NoResourceFoundException exception) {
         return response(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found", null);

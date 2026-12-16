@@ -46,7 +46,7 @@ export function renderDevice(root, state) {
     <div class="device">
       <div class="device-screen" data-testid="device-screen">
         <div class="device-top">
-          <span class="device-label">Pixel Companion</span>
+          <span class="device-label">Pixel Pod</span>
           <span class="status-pill ${connClass}" aria-label="Wi-Fi ${connLabel.toLowerCase()}" data-testid="wifi-indicator">
             <span class="status-dot" aria-hidden="true"></span>${connLabel}
           </span>
@@ -107,8 +107,22 @@ export function renderDashboard(root, state) {
   const protocolLog = logs.filter((e) => e.kind !== 'command' && e.kind !== 'action').slice(-50).reverse();
   const lastCommand = state.lastCommand || (commandLog[0] ? commandLog[0].message : 'None');
 
+  const bridgeNeeded = state.provider === 'youtube-music-bridge';
+  const bridgeOk = !bridgeNeeded || state.bridgeConnected;
   root.innerHTML = `
     <div class="dashboard">
+      <div class="card" style="grid-column:1/-1;">
+        <span class="card-label">Setup</span>
+        <div class="log-msg" style="margin-top:8px; line-height:1.7;">
+          1. Pixel Companion: <strong>${statusLabel(state.serverConnection)}</strong><br>
+          2. Browser bridge: <strong>${bridgeNeeded ? (state.bridgeConnected ? 'Connected' : 'Not connected') : 'Not needed (simulated mode)'}</strong>${bridgeNeeded && !state.bridgeConnected ? ' — open <a href="https://music.youtube.com/" target="_blank" rel="noreferrer">YouTube Music</a> and load the extension.' : ''}<br>
+          3. Music: <strong>${escapeHtml(song.title || 'Waiting')}</strong>
+        </div>
+        <div class="controls" style="margin-top:12px; padding-top:0;">
+          <a class="btn" href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
+          <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, and select the browser-extension folder." onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText); this.textContent='Install steps copied'; setTimeout(()=>this.textContent='Copy extension install steps',1400);">Copy extension install steps</button>
+        </div>
+      </div>
       <div class="cards">
         <div class="card">
           <span class="card-label">Server</span>
@@ -117,6 +131,10 @@ export function renderDashboard(root, state) {
         <div class="card">
           <span class="card-label">Provider</span>
           <span class="card-value mono">${escapeHtml(state.provider || 'unknown')}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Bridge</span>
+          <span class="card-value ${state.provider === 'youtube-music-bridge' ? (state.bridgeConnected ? 'good' : 'bad') : ''}">${state.provider === 'youtube-music-bridge' ? (state.bridgeConnected ? 'Connected' : 'Disconnected') : 'Not used'}</span>
         </div>
         <div class="card">
           <span class="card-label">Device</span>
@@ -153,7 +171,7 @@ export function renderDashboard(root, state) {
         <button class="btn" data-dash-action="drop-ws" data-testid="dash-drop-ws">Disconnect WS</button>
         <button class="btn" data-dash-action="clear-log" data-testid="dash-clear-log">Clear log</button>
       </div>
-      ${state.provider === 'youtube-music-bridge' && (song.title || '') === 'Waiting for YouTube Music' ? '<p class="muted">Bridge mode is active. Open <code>https://music.youtube.com</code> with the extension loaded and play a track.</p>' : ''}
+
 
       <div class="log-grid">
         <div class="log-panel">

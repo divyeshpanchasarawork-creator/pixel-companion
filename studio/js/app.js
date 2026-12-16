@@ -50,6 +50,9 @@ function handlePodEvent(event) {
       if (payload && payload.provider) {
         store.dispatch({ type: 'provider/set', provider: payload.provider });
       }
+      if (payload && typeof payload.bridgeConnected === 'boolean') {
+        store.dispatch({ type: 'bridge/set', connected: payload.bridgeConnected });
+      }
       if (payload && payload.playback) {
         store.dispatch({ type: 'nowPlaying/set', payload: payload.playback });
       }

@@ -1,14 +1,33 @@
 {
   "manifest_version": 3,
-  "name": "Pixel Companion YouTube Music Bridge",
-  "version": "0.1.0",
-  "description": "Bridges YouTube Music playback state to the local Pixel Companion server.",
-  "permissions": ["storage"],
+  "name": "Pixel Companion Bridge",
+  "version": "0.2.0",
+  "description": "Connects YouTube Music to Pixel Companion on this computer.",
+  "author": "Divyesh Panchasara",
+  "permissions": ["storage", "tabs"],
   "host_permissions": [
     "https://music.youtube.com/*",
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Pixel Companion Bridge",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
   "options_page": "options.html",
   "content_scripts": [
     {

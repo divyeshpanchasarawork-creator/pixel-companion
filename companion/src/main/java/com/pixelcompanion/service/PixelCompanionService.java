@@ -118,7 +118,7 @@ public class PixelCompanionService {
         DevicePayload device = deviceRegistry.find(deviceId).isPresent()
                 ? deviceRegistry.payload(deviceId)
                 : new DevicePayload(ConnectionState.DISCONNECTED, null, null, null);
-        return StatusResponse.of(now, musicProviderName(), deviceId, device, musicProvider.snapshot(now), deviceRegistry.payloads());
+        return StatusResponse.of(now, musicProviderName(), bridgeConnected(), deviceId, device, musicProvider.snapshot(now), deviceRegistry.payloads());
     }
 
     public PlaybackSnapshot nowPlaying() {
@@ -149,6 +149,13 @@ public class PixelCompanionService {
             return router.providerName();
         }
         return "unknown";
+    }
+
+    public boolean bridgeConnected() {
+        if (musicProvider instanceof com.pixelcompanion.music.MusicProviderRouter router) {
+            return router.bridgeConnected();
+        }
+        return false;
     }
 
     public List<String> connectedDeviceIds() {

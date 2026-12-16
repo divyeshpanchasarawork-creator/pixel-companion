@@ -3,27 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pixel Companion Bridge Options</title>
+  <title>Pixel Companion Bridge Settings</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 24px; color: #2f2940; max-width: 560px; }
-    h1 { font-size: 20px; margin: 0 0 8px; }
-    p { font-size: 13px; color: #5f5870; margin: 0 0 16px; line-height: 1.5; }
-    label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
-    input { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid #d8d2e2; border-radius: 8px; box-sizing: border-box; }
-    .row { display: flex; gap: 10px; margin-top: 14px; align-items: center; }
-    button { padding: 10px 14px; font-size: 13px; font-weight: 700; border-radius: 8px; border: 1px solid #d8d2e2; background: #f6f2f8; cursor: pointer; }
-    #status { font-size: 12px; color: #5f7a6a; min-height: 16px; }
+    :root { --bg:#f5f5f7; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#0071e3; --ok:#1f7a45; --err:#b42318; }
+    *{box-sizing:border-box}
+    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Helvetica, Arial, sans-serif; margin: 0; background:var(--bg); color: var(--text); }
+    .wrap{max-width:640px;margin:40px auto;padding:0 20px}
+    .card{background:var(--card);border:1px solid #e8e8ed;border-radius:18px;padding:24px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+    .eyebrow{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.02em}
+    h1 { font-size: 28px; margin: 0 0 8px; letter-spacing:-.01em; }
+    p { font-size: 14px; color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+    input { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid var(--line); border-radius: 10px; background:#fff; }
+    input:focus{outline:2px solid rgba(0,113,227,.25);outline-offset:1px}
+    .row { display: flex; gap: 10px; margin-top: 14px; align-items: center; flex-wrap:wrap; }
+    button { padding: 10px 14px; font-size: 13px; font-weight: 500; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; color:var(--text); }
+    button:hover{background:#f7f7f8}
+    button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    button.primary:hover{background:#0066cc}
+    #status { font-size: 13px; min-height: 18px; margin-top:12px; color:var(--muted); }
+    #status.ok{color:var(--ok)}
+    #status.error{color:var(--err)}
+    .note{margin-top:20px;padding-top:16px;border-top:1px solid #e8e8ed;font-size:12px;color:var(--muted);line-height:1.5}
+    .links{display:flex;gap:14px;margin-top:16px}
+    a{color:var(--accent);text-decoration:none;font-size:13px}
+    a:hover{text-decoration:underline}
   </style>
 </head>
 <body>
-  <h1>Pixel Companion Bridge</h1>
-  <p>Set the local Pixel Companion companion WebSocket URL. This must match the port your companion server is running on.</p>
-  <label for="bridgeUrl">Bridge WebSocket URL</label>
-  <input id="bridgeUrl" type="text" spellcheck="false" placeholder="ws://localhost:7123/ws/bridge/youtube-music">
-  <div class="row">
-    <button id="save" type="button">Save</button>
-    <button id="reset" type="button">Reset default</button>
-    <span id="status"></span>
+  <div class="wrap">
+    <div class="card">
+      <p class="eyebrow">Pixel Companion</p>
+      <h1>Bridge Settings</h1>
+      <p>Connects the YouTube Music tab to Pixel Companion running on this computer. Normal setup needs no changes.</p>
+      <label for="bridgeUrl">Local bridge URL</label>
+      <input id="bridgeUrl" type="text" spellcheck="false" placeholder="ws://127.0.0.1:7123/ws/bridge/youtube-music">
+      <div class="row">
+        <button id="save" class="primary" type="button">Save</button>
+        <button id="test" type="button">Test connection</button>
+        <button id="reset" type="button">Reset default</button>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <div class="links">
+        <a href="http://127.0.0.1:7123/studio/" target="_blank" rel="noreferrer">Open Studio</a>
+        <a href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
+      </div>
+      <div class="note">
+        Privacy: stores only the local bridge URL on this device. No Google account, no YouTube credentials, no analytics.
+        <br><br>Pixel Companion Bridge by Divyesh Panchasara.
+      </div>
+    </div>
   </div>
   <script src="options.js"></script>
 </body>

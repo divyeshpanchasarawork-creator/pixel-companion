@@ -1,18 +1,36 @@
-# Pixel Companion YouTube Music Bridge (Phase 4)
+# Pixel Companion Bridge
 
-This extension bridges a real `https://music.youtube.com/` tab to the local Pixel Companion companion over `ws://localhost:7123/ws/bridge/youtube-music`.
+Chrome extension that connects YouTube Music to Pixel Companion on this computer.
 
-## Load
+By Divyesh Panchasara.
 
-1. Start companion in bridge mode:
-   - `cd pixelcompanion/companion`
-   - `PIXELCOMPANION_MUSIC_PROVIDER=youtube-music-bridge ./mvnw spring-boot:run`
-2. Open `chrome://extensions`, enable Developer mode, click **Load unpacked**, select `pixelcompanion/browser-extension/`.
-3. Open and sign in to `https://music.youtube.com/` and play a track.
-4. Open `http://localhost:7123/studio/` and use Pixel Companion controls.
+## What it does
+- Reads now-playing state from `https://music.youtube.com`
+- Sends play/pause/next/previous/volume commands to the YouTube Music tab
+- Connects only to a local Pixel Companion bridge URL (`ws://127.0.0.1:7123/ws/bridge/youtube-music`)
 
-## Notes
+## Install (local)
+1. Start Pixel Companion in YouTube Music mode:
+   ```bash
+   PIXELCOMPANION_PROVIDER=youtube-music-bridge ./mvnw -pl companion spring-boot:run
+   ```
+2. Open Chrome and go to `chrome://extensions`.
+3. Turn on **Developer mode**.
+4. Click **Load unpacked** and select this `browser-extension/` folder.
+5. Open `https://music.youtube.com` and play a song.
+6. Open Studio: `http://127.0.0.1:7123/studio/`.
 
-- No YouTube credentials are stored by Pixel Companion.
-- The extension reads player state from the YT Music DOM/media element and sends commands by clicking native controls / controlling the media element.
-- Real end-to-end verification requires a signed-in YouTube Music session and cannot be fully automated here.
+## Normal use
+- Keep Pixel Companion running.
+- Open YouTube Music and play music.
+- The extension popup shows connection status and quick links.
+
+## Privacy
+- No Google/YouTube credentials are stored.
+- No analytics and no remote servers.
+- Only the local bridge URL is stored in `chrome.storage.local`.
+
+## Troubleshooting
+- **Companion not found:** start Pixel Companion, then click Retry in the extension popup.
+- **YouTube Music not open:** open `https://music.youtube.com` and play a track.
+- **Wrong port:** open extension Settings and use the default local bridge URL.

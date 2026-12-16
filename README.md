@@ -1,6 +1,13 @@
-# Pixel Companion
+# Pixel Pod
 
-Local desktop companion for a Pixel-style ESP32 music controller.
+Pixel Pod is a local music-companion project (ESP32 device + desktop Studio + browser bridge).
+
+## What it is
+- `companion/`: Java 21 + Spring Boot backend (local API + WebSocket)
+- `studio/`: web UI served by the backend at `/studio/` (Pixel Pod Studio)
+- `browser-extension/`: Chrome bridge for YouTube Music (by Divyesh Panchasara)
+- `docs/protocol.md`: device/backend protocol
+- `firmware/esp32/`: firmware placeholder
 
 ## What it is
 - `companion/`: Java 21 + Spring Boot backend (local API + WebSocket)
@@ -31,11 +38,13 @@ Environment variables:
 - `PIXELCOMPANION_BIND` (default `127.0.0.1`)
 - `PIXELCOMPANION_PROVIDER` (`simulated` or `youtube-music-bridge`, default `simulated`)
 
-## YouTube Music bridge (optional)
+## YouTube Music bridge (end-user)
 1. Run companion with `PIXELCOMPANION_PROVIDER=youtube-music-bridge`.
-2. Load `browser-extension/` as an unpacked extension in Chrome.
-3. Open `https://music.youtube.com` and play a track.
-4. The extension connects only to a local `ws://localhost:7123/ws/bridge/youtube-music` URL.
+2. Open `chrome://extensions`, enable Developer mode, click **Load unpacked**, select `browser-extension/`.
+3. Open Studio: `http://127.0.0.1:7123/studio/`.
+4. Open `https://music.youtube.com` and play a track.
+
+The extension stores only the local bridge URL on this device (`chrome.storage.local`) and connects only to local `ws://127.0.0.1:7123/ws/bridge/youtube-music`.
 
 ## Hardware / ESP32
 See `docs/hardware-plan.md` for ESP32 + display + button/encoder plan and LAN deployment steps.
