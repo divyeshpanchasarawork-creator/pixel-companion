@@ -17,9 +17,8 @@ let lastDeviceSignature = '';
 
 function syncTrackMarquee() {
   const title = deviceRoot.querySelector('[data-testid="song-title"]');
-  const track = deviceRoot.querySelector('.track-title-track');
   const first = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
-  if (!title || !track || !first) return;
+  if (!title || !first) return;
   const currentTitle = (first.textContent || '').trim();
   const titleChanged = currentTitle !== lastTitle;
   if (titleChanged) {
@@ -29,28 +28,32 @@ function syncTrackMarquee() {
     void title.offsetWidth;
     title.classList.add('title-changed');
   }
-  // Reset to measurement state
-  title.classList.remove('is-marquee');
-  title.style.removeProperty('--marquee-distance');
-  title.style.removeProperty('--marquee-duration');
 
-  // Measure after layout settles (fonts/width changes can make first pass incorrect).
-  const measure = () => {
+  const apply = () => {
     const t = deviceRoot.querySelector('[data-testid="song-title"]');
-    const tr = deviceRoot.querySelector('.track-title-track');
     const f = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
-    if (!t || !tr || !f) return;
-    const overflow = f.scrollWidth - t.clientWidth;
-    const shouldScroll = overflow > 6;
-    if (!shouldScroll) return;
-    const distance = f.scrollWidth + 28; // text width + gap
-    const duration = Math.max(10, Math.min(28, distance / 24));
+    if (!t || !f) return;
+    // Reset to measurement state
+    t.classList.remove('is-marquee');
+    t.style.removeProperty('--marquee-distance');
+    t.style.removeProperty('--marquee-duration');
+    const containerWidth = t.clientWidth;
+    const textWidth = Math.ceil(f.getBoundingClientRect().width || f.scrollWidth || 0);
+    const overflow = textWidth - containerWidth;
+    if (overflow <= 6 || containerWidth <= 0) return;
+    const gap = 40;
+    const distance = textWidth + gap;
+    const duration = Math.max(10, Math.min(30, distance / 22));
     t.style.setProperty('--marquee-distance', distance + 'px');
     t.style.setProperty('--marquee-duration', duration + 's');
     t.classList.add('is-marquee');
   };
-  requestAnimationFrame(() => requestAnimationFrame(measure));
-  setTimeout(measure, 120);
+
+  // Measure after layout settles (fonts/width changes can make first pass incorrect).
+  apply();
+  requestAnimationFrame(() => requestAnimationFrame(apply));
+  setTimeout(apply, 120);
+  setTimeout(apply, 500);
 }
 
 function deviceSignature(state) {
@@ -256,7 +259,7 @@ window.addEventListener('resize', () => {
 if ('ResizeObserver' in window) {
   const ro = new ResizeObserver(() => {
     // re-measure when width changes (e.g. responsive layout)
-    if (lastDeviceSignature) syncTrackMarquee();
+    if (deviceRoot.querySelector('[data-testid="song-title"]')) syncTrackMarquee();
   });
   ro.observe(deviceRoot);
 }
