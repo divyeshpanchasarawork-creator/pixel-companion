@@ -46,7 +46,10 @@ export function renderDevice(root, state) {
     <div class="device">
       <div class="device-screen" data-testid="device-screen">
         <div class="device-top">
-          <span class="device-label">Pixel Pod</span>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="device-label">Pixel Pod</span>
+            <span class="mode-pill ${connClass === 'is-online' ? 'good' : 'warn'}" data-testid="mode-pill"><span class="dot"></span>${state.provider === 'youtube-music-bridge' ? 'Mac test mode' : 'Local mode'}</span>
+          </div>
           <span class="status-pill ${connClass}" aria-label="Wi-Fi ${connLabel.toLowerCase()}" data-testid="wifi-indicator">
             <span class="status-dot" aria-hidden="true"></span>${connLabel}
           </span>

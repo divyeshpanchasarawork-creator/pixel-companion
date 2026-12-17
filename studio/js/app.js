@@ -16,6 +16,13 @@ function render() {
   const state = store.getState();
   const note = document.getElementById('topbar-note');
   if (note) note.textContent = state.provider === 'youtube-music-bridge' ? 'Mac test mode · YouTube Music bridge' : 'Mac test mode · Local companion';
+  const overall = document.getElementById('overall-pill');
+  if (overall) {
+    const bridgeOk = state.provider !== 'youtube-music-bridge' || state.bridgeConnected;
+    const ready = state.serverConnection === 'connected' && bridgeOk;
+    overall.className = `mode-pill ${ready ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}`;
+    overall.innerHTML = `<span class="dot"></span>${ready ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Disconnected')}`;
+  }
   renderDevice(deviceRoot, state);
   const scroll = [...dashboardRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
   renderDashboard(dashboardRoot, state);

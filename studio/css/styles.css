@@ -31,7 +31,10 @@ code { font-family: var(--mono); font-size: 0.92em; }
 .eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); text-transform: uppercase; }
 .title { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
 .topbar-note { margin: 0; color: var(--muted); font-size: 14px; }
-.layout { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.mode-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid var(--line-light);color:var(--muted);font-size:12px;font-weight:500}
+.mode-pill .dot{width:7px;height:7px;border-radius:50%;background:#9a9aa0}
+.mode-pill.good .dot{background:#2f9a5a}.mode-pill.warn .dot{background:#d89a1c}.mode-pill.bad .dot{background:#d34a43}
+.layout { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .panel {
   background: var(--panel);
   border: 1px solid var(--line-light);
