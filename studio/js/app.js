@@ -12,12 +12,22 @@ const store = createStore();
 const deviceRoot = document.getElementById('device-root');
 const dashboardRoot = document.getElementById('dashboard-root');
 const advancedRoot = document.getElementById('advanced-root');
+let lastTitle = '';
 
-function syncTrackMarquee() {
+function syncTrackMarquee(force = false) {
   const title = deviceRoot.querySelector('[data-testid="song-title"]');
   const track = deviceRoot.querySelector('.track-title-track');
   const first = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
   if (!title || !track || !first) return;
+  const currentTitle = (first.textContent || '').trim();
+  const titleChanged = currentTitle !== lastTitle;
+  if (titleChanged) {
+    lastTitle = currentTitle;
+    title.classList.remove('title-changed');
+    // restart subtle fade on track change
+    void title.offsetWidth;
+    title.classList.add('title-changed');
+  }
   // Reset to measurement state
   title.classList.remove('is-marquee');
   title.style.removeProperty('--marquee-distance');
@@ -26,7 +36,7 @@ function syncTrackMarquee() {
   const shouldScroll = overflow > 8;
   if (!shouldScroll) return;
   const distance = first.scrollWidth + 28; // text width + gap
-  const duration = Math.max(8, Math.min(26, distance / 30));
+  const duration = Math.max(10, Math.min(28, distance / 26));
   title.style.setProperty('--marquee-distance', distance + 'px');
   title.style.setProperty('--marquee-duration', duration + 's');
   title.classList.add('is-marquee');

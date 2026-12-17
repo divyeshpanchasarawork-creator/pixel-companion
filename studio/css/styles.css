@@ -92,17 +92,22 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
 .track-title-track { display: inline-flex; align-items: baseline; gap: 28px; min-width: max-content; will-change: transform; padding-right: 2px; }
 .track-title-text { display: inline-block; }
 .track-title-copy { display: none; }
-.track-title.is-marquee .track-title-track { animation: track-marquee var(--marquee-duration, 12s) linear infinite; }
+.track-title.is-marquee .track-title-track { animation: track-marquee var(--marquee-duration, 14s) linear infinite; }
 .track-title.is-marquee .track-title-copy { display: inline-block; }
 .track-title.is-marquee:hover .track-title-track,
 .track-title.is-marquee:focus-within .track-title-track { animation-play-state: paused; }
 .track-title.is-marquee::after {
-  content: ''; position: absolute; top: 0; right: 0; width: 28px; height: 100%; pointer-events: none;
+  content: ''; position: absolute; top: 0; right: 0; width: 32px; height: 100%; pointer-events: none;
   background: linear-gradient(to right, rgba(255,255,255,0), var(--panel));
 }
+.track-title.title-changed { animation: title-fade 260ms ease both; }
 @keyframes track-marquee {
-  0%, 10% { transform: translateX(0); }
+  0%, 12% { transform: translateX(0); }
   100% { transform: translateX(calc(-1 * var(--marquee-distance, 50%))); }
+}
+@keyframes title-fade {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
 }
 .track-artist { margin: 12px 0 0; font-size: 18px; line-height: 1.35; color: #4a4a4d; font-weight: 400; }
 .track-album { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); min-height: 1.4em; }
@@ -235,8 +240,11 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
   .panel-side { max-width: 860px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .track-title.is-marquee .track-title-track { animation: none; }
+  .track-title.is-marquee .track-title-track,
+  .track-title.title-changed .track-title-track,
+  .track-title.is-marquee.title-changed .track-title-track { animation: none !important; transform: none !important; }
   .track-title-copy { display: none !important; }
+  .track-title.is-marquee::after { display: none; }
 }
 @media (max-width: 760px) {
   .app { padding: 20px 16px 28px; }
