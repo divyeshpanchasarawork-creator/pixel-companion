@@ -116,6 +116,7 @@ export function renderDashboard(root, state) {
 
   const bridgeNeeded = state.provider === 'youtube-music-bridge';
   const bridgeOk = !bridgeNeeded || state.bridgeConnected;
+  const overallReady = bridgeOk && state.serverConnection === 'connected';
   root.innerHTML = `
     <div class="dashboard">
       <div class="card setup-card" style="grid-column:1/-1;">
@@ -123,16 +124,16 @@ export function renderDashboard(root, state) {
           <div>
             <span class="card-label">Setup</span>
             <div style="font-size:22px; font-weight:600; letter-spacing:-0.01em; margin-top:4px;">Get Pixel Pod ready</div>
-            <div class="log-msg" style="margin-top:6px;">Mac test mode uses this companion. Product mode uses the Pixel Pod device.</div>
+            <div class="log-msg" style="margin-top:6px;">Mac test mode uses this companion. Product mode will use the Pixel Pod device.</div>
           </div>
-          <span class="setup-pill ${bridgeOk && state.serverConnection === 'connected' && song.title ? 'is-ready' : ''}">${bridgeOk && state.serverConnection === 'connected' && song.title ? 'Ready' : 'Setup needed'}</span>
+          <span class="setup-pill ${overallReady && song.title ? 'is-ready' : ''}">${overallReady && song.title ? 'Ready' : 'Setup needed'}</span>
         </div>
         <div class="setup-steps-grid" style="margin-top:16px;">
           <div class="setup-step">
             <div class="setup-step-num ${state.serverConnection === 'connected' ? 'ok' : ''}">1</div>
             <div>
               <div class="setup-step-title">Companion</div>
-              <div class="setup-step-text"><strong>${statusLabel(state.serverConnection)}</strong><span style="color:var(--muted)"> · run <code>Start Pixel Pod.command</code></span></div>
+              <div class="setup-step-text"><strong>${statusLabel(state.serverConnection)}</strong><span style="color:var(--muted)"> · ${state.serverConnection === 'connected' ? 'running locally' : 'run <code>Start Pixel Pod.command</code>'}</span></div>
             </div>
           </div>
           <div class="setup-step">
@@ -155,24 +156,27 @@ export function renderDashboard(root, state) {
           <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, then select the browser-extension folder from Pixel Companion." onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText); this.textContent='Install steps copied'; setTimeout(()=>this.textContent='Copy extension install steps',1400);">Copy extension install steps</button>
         </div>
       </div>
+
       <div class="cards">
         <div class="card">
           <span class="card-label">Connection health</span>
-          <span class="card-value ${bridgeOk && state.serverConnection === 'connected' ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}">${bridgeOk && state.serverConnection === 'connected' ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not ready')}</span>
+          <span class="card-value ${overallReady ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}">${overallReady ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not ready')}</span>
           <div class="log-msg" style="margin-top:6px;">Companion · Bridge · YouTube tab</div>
         </div>
         <div class="card">
           <span class="card-label">Companion</span>
           <span class="card-value ${statusTone(state.serverConnection)}" data-testid="status-server">${statusLabel(state.serverConnection)}</span>
+          <div class="log-msg" style="margin-top:6px;">Local Java service</div>
         </div>
         <div class="card">
           <span class="card-label">Browser bridge</span>
           <span class="card-value ${state.provider === 'youtube-music-bridge' ? (state.bridgeConnected ? 'good' : 'bad') : ''}">${state.provider === 'youtube-music-bridge' ? (state.bridgeConnected ? 'Connected' : 'Disconnected') : 'Not used'}</span>
+          <div class="log-msg" style="margin-top:6px;">${bridgeNeeded ? 'Chrome extension WebSocket' : 'Simulated mode'}</div>
         </div>
         <div class="card">
           <span class="card-label">Active YouTube tab</span>
           <span class="card-value">${escapeHtml(state.controlledTab?.title || (state.bridgeConnected ? 'Auto (detected)' : '—'))}</span>
-          <div class="log-msg" style="margin-top:6px;">${state.controlledTab ? (state.controlledTab.auto ? 'Auto-selected' : 'Selected in extension') : 'Use extension popup to choose a tab when multiple are open.'}</div>
+          <div class="log-msg" style="margin-top:6px;">${state.controlledTab ? (state.controlledTab.auto ? 'Auto-selected' : 'Selected in extension popup') : 'If multiple tabs are open, choose one in the extension popup.'}</div>
         </div>
         <div class="card">
           <span class="card-label">Last command</span>
@@ -182,7 +186,7 @@ export function renderDashboard(root, state) {
         <div class="card">
           <span class="card-label">Playback</span>
           <span class="card-value" data-testid="info-playback">${escapeHtml(np.playbackState || 'PAUSED')}</span>
-          <div class="log-msg" style="margin-top:6px;">Tab volume ${Math.round(Number.isFinite(np.volume) ? np.volume : 0)}% · YouTube Music only</div>
+          <div class="log-msg" style="margin-top:6px;">Tab volume ${Math.round(Number.isFinite(np.volume) ? np.volume : 0)}% · affects YouTube Music only</div>
         </div>
       </div>
 
