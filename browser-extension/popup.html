@@ -5,54 +5,71 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pixel Companion Bridge</title>
   <style>
-    :root{--bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:#e8e8ed;--accent:#0071e3;--ok:#1f7a45;--bad:#b42318;--warn:#9a6700}
-    *{box-sizing:border-box} body{margin:0;width:340px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text)}
-    .wrap{padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-    .eyebrow{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.02em}
-    h1{margin:0;font-size:20px;letter-spacing:-.01em}.sub{margin:6px 0 0;font-size:13px;color:var(--muted);line-height:1.4}
-    .status{display:flex;align-items:center;gap:10px;margin-top:16px;padding:12px;border-radius:12px;background:#fafafc;border:1px solid var(--line)}
-    .dot{width:10px;height:10px;border-radius:50%;background:#9a9aa0;flex:0 0 auto}
-    .dot.ok{background:#2f9a5a}.dot.bad{background:#d34a43}.dot.warn{background:#d9a227}
-    .status-title{font-size:14px;font-weight:600}.status-msg{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.4}
-    .meta{margin-top:14px;display:grid;gap:8px}.meta-row{display:flex;justify-content:space-between;gap:12px;font-size:12px}
-    .meta-row span:first-child{color:var(--muted)} .meta-row span:last-child{font-weight:500;text-align:right}
-    .actions{display:grid;gap:8px;margin-top:16px}
+    :root{--bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:#e8e8ed;--accent:#0071e3;--ok:#1f7a45;--warn:#9a6700;--bad:#b42318}
+    *{box-sizing:border-box}
+    body{margin:0;width:340px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{padding:14px}
+    .head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+    .logo{width:28px;height:28px;border-radius:7px}
+    .name{font-size:13px;font-weight:600}
+    .sub{font-size:11px;color:var(--muted);margin-top:2px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+    .status{display:flex;gap:10px;align-items:flex-start}
+    .dot{width:10px;height:10px;border-radius:50%;margin-top:4px;background:#9a9aa0;flex:0 0 auto}
+    .dot.ok{background:#2f9a5a}.dot.warn{background:#d89a1c}.dot.bad{background:#d34a43}
+    .status-title{font-size:14px;font-weight:600;margin:0}
+    .status-msg{font-size:12px;color:var(--muted);margin:4px 0 0;line-height:1.45}
+    .rows{margin-top:12px;display:grid;gap:8px}
+    .row{display:flex;justify-content:space-between;gap:12px;font-size:12px}
+    .label{color:var(--muted)}
+    .value{font-weight:500;text-align:right;word-break:break-word}
+    .actions{display:grid;gap:8px;margin-top:12px}
     button{font:inherit;font-size:13px;font-weight:500;padding:10px 12px;border-radius:10px;border:1px solid #d2d2d7;background:#fff;color:var(--text);cursor:pointer}
-    button:hover{background:#f7f7f8} button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-    .footer{margin-top:12px;font-size:11px;color:var(--muted);text-align:center}
-    a{color:var(--accent);text-decoration:none}
+    button:hover{background:#f7f7f8}
+    button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    button.primary:hover{background:#0066cc}
+    select{width:100%;margin-top:6px;padding:9px 10px;border-radius:10px;border:1px solid #d2d2d7;background:#fff;font:inherit;font-size:12px;color:var(--text)}
+    .foot{margin-top:10px;display:flex;justify-content:space-between;align-items:center}
+    .link{font-size:12px;color:var(--accent);text-decoration:none;cursor:pointer;background:none;border:none;padding:0}
+    .link:hover{text-decoration:underline}
+    .small{font-size:11px;color:var(--muted)}
   </style>
 </head>
 <body>
   <div class="wrap">
+    <div class="head">
+      <img class="logo" src="icons/icon-48.png" alt="">
+      <div>
+        <div class="name">Pixel Companion Bridge</div>
+        <div class="sub">YouTube Music controller</div>
+      </div>
+    </div>
     <div class="card">
-      <p class="eyebrow">Pixel Companion</p>
-      <h1>Bridge</h1>
-      <p class="sub">Connect YouTube Music to Pixel Companion on this computer.</p>
-
       <div class="status">
         <span id="dot" class="dot"></span>
         <div>
-          <div id="statusTitle" class="status-title">Checking…</div>
-          <div id="statusMsg" class="status-msg">Looking for Pixel Companion and YouTube Music.</div>
+          <p id="statusTitle" class="status-title">Checking…</p>
+          <p id="statusMsg" class="status-msg">Looking for Pixel Companion and YouTube Music.</p>
         </div>
       </div>
-
-      <div class="meta">
-        <div class="meta-row"><span>Companion</span><span id="companionState">—</span></div>
-        <div class="meta-row"><span>YouTube Music</span><span id="youtubeState">—</span></div>
-        <div class="meta-row"><span>Now playing</span><span id="nowPlaying">—</span></div>
+      <div class="rows">
+        <div class="row"><span class="label">Pixel Pod</span><span id="companionState" class="value">—</span></div>
+        <div class="row"><span class="label">YouTube Music</span><span id="youtubeState" class="value">—</span></div>
+        <div class="row"><span class="label">Now playing</span><span id="nowPlaying" class="value">—</span></div>
       </div>
-
+      <div id="tabPicker" style="margin-top:10px; display:none;">
+        <div class="label">Control this tab</div>
+        <select id="tabSelect"></select>
+      </div>
       <div class="actions">
         <button id="openYtm" class="primary" type="button">Open YouTube Music</button>
         <button id="openStudio" type="button">Open Pixel Pod</button>
         <button id="retry" type="button">Retry connection</button>
       </div>
-
-      <div class="footer">
-        <a href="#" id="settings">Settings</a> · by Divyesh Panchasara
-      </div>
+    </div>
+    <div class="foot">
+      <button id="settings" class="link" type="button">Settings</button>
+      <span class="small">Local only</span>
     </div>
   </div>
   <script src="popup.js"></script>

@@ -66,13 +66,20 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
             case "BRIDGE_STATE" -> {
                 PlaybackSnapshot snapshot = toSnapshot(root.path("payload"));
                 bridgeMusicProvider.updateFromBridge(snapshot);
+                JsonNode tab = root.path("controlledTab");
+                if (tab.isObject()) {
+                    bridgeSessionRegistry.setControlledTab(text(tab, "id", null), text(tab, "title", "YouTube Music"), tab.path("auto").asBoolean(true));
+                }
                 if ("youtube-music-bridge".equalsIgnoreCase(musicProviderRouter.providerName())) {
                     for (String deviceId : pixelCompanionService.connectedDeviceIds()) {
                         pixelCompanionService.publishStateForDevice(deviceId);
                     }
                 }
             }
-            case "BRIDGE_ACK" -> log.debug("Bridge ack: {}", root.path("requestId").asText());
+            case "BRIDGE_ACK" -> {
+                bridgeSessionRegistry.recordAck(root.path("requestId").asText(null), root.path("ok").asBoolean(false), root.path("error").asText(null));
+                log.debug("Bridge ack: {}", root.path("requestId").asText());
+            }
             case "BRIDGE_ERROR" -> log.warn("Bridge error: {}", root.path("message").asText());
             default -> log.warn("Unknown bridge message type: {}", type);
         }

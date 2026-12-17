@@ -161,6 +161,8 @@ function handleCommand(action) {
     default:
       ok = false;
   }
+  setTimeout(() => sendState(true), 120);
+  setTimeout(() => sendState(true), 500);
   return ok;
 }
 

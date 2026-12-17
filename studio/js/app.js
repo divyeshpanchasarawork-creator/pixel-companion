@@ -1,7 +1,7 @@
 import { Actions } from './protocol.js';
 import { createStore } from './state-store.js';
 import { SimulatedDevice } from './simulated-device.js';
-import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderDashboard, renderDevice } from './ui.js';
+import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderDashboard, renderDevice, restoreDashboardState } from './ui.js';
 
 function deriveWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -14,8 +14,12 @@ const dashboardRoot = document.getElementById('dashboard-root');
 
 function render() {
   const state = store.getState();
+  const note = document.getElementById('topbar-note');
+  if (note) note.textContent = state.provider === 'youtube-music-bridge' ? 'Mac test mode · YouTube Music bridge' : 'Mac test mode · Local companion';
   renderDevice(deviceRoot, state);
+  const scroll = [...dashboardRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
   renderDashboard(dashboardRoot, state);
+  restoreDashboardState(dashboardRoot, scroll);
 }
 
 store.subscribe(render);
@@ -52,6 +56,12 @@ function handlePodEvent(event) {
       }
       if (payload && typeof payload.bridgeConnected === 'boolean') {
         store.dispatch({ type: 'bridge/set', connected: payload.bridgeConnected });
+      }
+      if (payload && Object.prototype.hasOwnProperty.call(payload, 'controlledTab')) {
+        store.dispatch({ type: 'controlledTab/set', tab: payload.controlledTab || null });
+      }
+      if (payload && Object.prototype.hasOwnProperty.call(payload, 'lastCommandAck')) {
+        store.dispatch({ type: 'commandAck/set', ack: payload.lastCommandAck || null });
       }
       if (payload && payload.playback) {
         store.dispatch({ type: 'nowPlaying/set', payload: payload.playback });

@@ -2,6 +2,8 @@ package com.pixelcompanion.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pixelcompanion.model.Action;
+import com.pixelcompanion.model.CommandAckPayload;
+import com.pixelcompanion.model.ControlledTabPayload;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -9,6 +11,7 @@ import org.springframework.web.socket.WebSocketSession;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Component
@@ -17,6 +20,9 @@ public class BridgeSessionRegistry {
     private final ObjectMapper objectMapper;
     private final AtomicReference<WebSocketSession> session = new AtomicReference<>();
     private final AtomicReference<Instant> lastSeen = new AtomicReference<>();
+    private final AtomicReference<ControlledTabPayload> controlledTab = new AtomicReference<>();
+    private final AtomicReference<CommandAckPayload> lastAck = new AtomicReference<>();
+    private final Map<String, Action> pendingCommands = new ConcurrentHashMap<>();
 
     public BridgeSessionRegistry(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -34,7 +40,23 @@ public class BridgeSessionRegistry {
     }
 
     public void remove(WebSocketSession webSocketSession) {
-        session.compareAndSet(webSocketSession, null);
+        if (session.compareAndSet(webSocketSession, null)) {
+            controlledTab.set(null);
+            lastAck.set(null);
+            pendingCommands.clear();
+        }
+    }
+
+    public void setControlledTab(String id, String title, boolean auto) {
+        if ((id == null || id.isBlank()) && (title == null || title.isBlank())) {
+            controlledTab.set(null);
+            return;
+        }
+        controlledTab.set(new ControlledTabPayload(id, title, auto));
+    }
+
+    public ControlledTabPayload controlledTab() {
+        return controlledTab.get();
     }
 
     public boolean hasActiveSession() {
@@ -56,6 +78,7 @@ public class BridgeSessionRegistry {
             throw new IllegalStateException("YouTube Music bridge is not connected");
         }
         try {
+            pendingCommands.put(requestId, action);
             Map<String, Object> message = Map.of(
                     "type", "BRIDGE_COMMAND",
                     "requestId", requestId,
@@ -65,7 +88,17 @@ public class BridgeSessionRegistry {
                 current.sendMessage(new TextMessage(objectMapper.writeValueAsString(message)));
             }
         } catch (IOException e) {
+            pendingCommands.remove(requestId);
             throw new IllegalStateException("Failed to send command to YouTube Music bridge", e);
         }
+    }
+
+    public void recordAck(String requestId, boolean ok, String error) {
+        Action action = requestId != null ? pendingCommands.remove(requestId) : null;
+        lastAck.set(new CommandAckPayload(action != null ? action.name() : null, ok, error, Instant.now()));
+    }
+
+    public CommandAckPayload lastAck() {
+        return lastAck.get();
     }
 }

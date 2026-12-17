@@ -50,6 +50,9 @@ public class WebSocketConfig implements WebSocketConfigurer {
                 if (ALLOWED_ORIGINS.contains(normalized)) {
                     return true;
                 }
+                if (normalized.startsWith("chrome-extension://")) {
+                    return true; // Pixel Companion Bridge extension (MV3 background service worker)
+                }
                 return normalized.startsWith("http://localhost:")
                         || normalized.startsWith("http://127.0.0.1:")
                         || normalized.startsWith("https://localhost:")

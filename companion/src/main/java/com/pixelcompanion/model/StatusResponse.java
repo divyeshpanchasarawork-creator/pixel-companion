@@ -12,10 +12,13 @@ public record StatusResponse(
         DevicePayload device,
         PlaybackSnapshot playback,
         int connectedDevices,
-        List<DevicePayload> devices
+        List<DevicePayload> devices,
+        ControlledTabPayload controlledTab,
+        CommandAckPayload lastCommandAck
 ) {
     public static StatusResponse of(Instant serverTime, String provider, boolean bridgeConnected, String deviceId,
-                                    DevicePayload device, PlaybackSnapshot playback, List<DevicePayload> devices) {
-        return new StatusResponse(Protocol.VERSION, serverTime, provider, bridgeConnected, deviceId, device, playback, devices.size(), devices);
+                                    DevicePayload device, PlaybackSnapshot playback, List<DevicePayload> devices,
+                                    ControlledTabPayload controlledTab, CommandAckPayload lastCommandAck) {
+        return new StatusResponse(Protocol.VERSION, serverTime, provider, bridgeConnected, deviceId, device, playback, devices.size(), devices, controlledTab, lastCommandAck);
     }
 }

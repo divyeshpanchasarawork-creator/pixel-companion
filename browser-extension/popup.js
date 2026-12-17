@@ -4,6 +4,8 @@ const statusMsg = document.getElementById('statusMsg');
 const companionState = document.getElementById('companionState');
 const youtubeState = document.getElementById('youtubeState');
 const nowPlaying = document.getElementById('nowPlaying');
+const tabPicker = document.getElementById('tabPicker');
+const tabSelect = document.getElementById('tabSelect');
 
 function setStatus(kind, title, msg) {
   dot.className = 'dot ' + (kind || '');
@@ -13,7 +15,7 @@ function setStatus(kind, title, msg) {
 
 async function refresh() {
   const res = await chrome.runtime.sendMessage({ type: 'popup:getState' }).catch(() => null);
-  const state = res && res.state ? res.state : {};
+  const state = (res && res.state) ? res.state : {};
   const companion = Boolean(state.companionConnected);
   const yt = Boolean(state.youtubeTab);
   companionState.textContent = companion ? 'Connected' : 'Not connected';
@@ -21,16 +23,36 @@ async function refresh() {
   const np = state.nowPlaying;
   nowPlaying.textContent = np && np.title ? (np.title + (np.artist ? ' — ' + np.artist : '')) : '—';
 
-  if (companion && yt) {
-    setStatus('ok', 'Connected', 'Pixel Companion is ready. Play music in YouTube Music.');
-  } else if (!companion && yt) {
-    setStatus('bad', 'Pixel Pod not found', 'Turn Pixel Pod on (same Wi-Fi), then click Retry.');
-  } else if (companion && !yt) {
-    setStatus('warn', 'Open YouTube Music', 'Pixel Pod is connected. Open YouTube Music and play a song.');
+  const tabs = Array.isArray(state.youtubeTabs) ? state.youtubeTabs : [];
+  if (tabs.length > 1) {
+    tabPicker.style.display = 'block';
+    tabSelect.innerHTML = `<option value="">Auto (recommended)</option>` + tabs.map((t) => {
+      const selected = state.controlledTabId === t.id ? ' selected' : '';
+      const flags = [t.audible ? 'playing' : '', t.active ? 'active' : ''].filter(Boolean).join(', ');
+      const label = t.title + (flags ? ` (${flags})` : '');
+      return `<option value="${t.id}"${selected}>${label.replace(/</g,'&lt;')}</option>`;
+    }).join('');
   } else {
-    setStatus('bad', 'Not connected', 'Turn Pixel Pod on and open YouTube Music.');
+    tabPicker.style.display = 'none';
+    tabSelect.innerHTML = '';
+  }
+
+  if (companion && yt) {
+    setStatus('ok', 'Connected', state.controlledTabTitle ? `Controlling: ${state.controlledTabTitle}` : 'Pixel Companion is ready.');
+  } else if (!companion && yt) {
+    setStatus('bad', 'Pixel Pod not found', 'Turn Pixel Pod on (same Wi-Fi), or start Mac test mode, then click Retry.');
+  } else if (companion && !yt) {
+    setStatus('warn', 'Open YouTube Music', 'Bridge is connected. Open YouTube Music and play a song.');
+  } else {
+    setStatus('bad', 'Not connected', 'Start Pixel Pod / Companion and open YouTube Music.');
   }
 }
+
+tabSelect.addEventListener('change', async () => {
+  const val = tabSelect.value ? Number(tabSelect.value) : null;
+  await chrome.runtime.sendMessage({ type: 'popup:setTab', tabId: val });
+  refresh();
+});
 
 document.getElementById('openStudio').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'popup:openStudio' });

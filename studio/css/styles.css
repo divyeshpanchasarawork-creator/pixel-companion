@@ -166,3 +166,15 @@ details.card summary::-webkit-details-marker{display:none}
 details.card summary{list-style:none}
 details.card[open] summary{margin-bottom:0}
 .setup-steps{line-height:1.7}
+
+/* setup */
+.setup-card { background: linear-gradient(180deg, #fbfbfd 0%, #ffffff 100%); }
+.setup-pill { font-size:12px; font-weight:600; color:#6e6e73; background:#f2f2f4; border:1px solid #e8e8ed; padding:6px 10px; border-radius:999px; }
+.setup-pill.is-ready { color:#1f6a3d; background:#f1f8f4; border-color:#dcefe3; }
+.setup-steps-grid { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:12px; }
+.setup-step { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-top:1px solid #ececee; }
+.setup-step-num { width:22px; height:22px; border-radius:999px; background:#e8e8ed; color:#6e6e73; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; flex:0 0 auto; }
+.setup-step-num.ok { background:#1f7a45; color:#fff; }
+.setup-step-title { font-size:13px; font-weight:600; color:#1d1d1f; margin-bottom:3px; }
+.setup-step-text { font-size:13px; color:#3a3a3c; line-height:1.45; }
+@media (max-width: 900px) { .setup-steps-grid { grid-template-columns: 1fr; gap:0; } }

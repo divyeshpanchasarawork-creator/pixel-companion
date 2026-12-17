@@ -53,6 +53,14 @@ public class MusicProviderRouter implements MusicProvider {
         return isBridgeProvider() && bridgeMusicProvider.isBridgeConnected();
     }
 
+    public com.pixelcompanion.model.ControlledTabPayload controlledTab() {
+        return isBridgeProvider() ? bridgeMusicProvider.controlledTab() : null;
+    }
+
+    public com.pixelcompanion.model.CommandAckPayload lastAck() {
+        return isBridgeProvider() ? bridgeMusicProvider.lastAck() : null;
+    }
+
     private boolean isBridgeProvider() {
         return "youtube-music-bridge".equalsIgnoreCase(provider)
                 || "youtube".equalsIgnoreCase(provider)

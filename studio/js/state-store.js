@@ -22,6 +22,8 @@ export const initialState = Object.freeze({
   },
   provider: 'unknown',
   bridgeConnected: false,
+  controlledTab: null,
+  lastCommandAck: null,
   logs: []
 });
 
@@ -65,6 +67,12 @@ export function reducer(state, action) {
     }
     case 'bridge/set': {
       return { ...state, bridgeConnected: Boolean(action.connected) };
+    }
+    case 'controlledTab/set': {
+      return { ...state, controlledTab: action.tab || null };
+    }
+    case 'commandAck/set': {
+      return { ...state, lastCommandAck: action.ack || null };
     }
     case 'device/status': {
       return { ...state, simulatedDeviceConnection: action.status };

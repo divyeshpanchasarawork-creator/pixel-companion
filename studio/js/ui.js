@@ -107,62 +107,105 @@ export function renderDashboard(root, state) {
   const commandLog = logs.filter((e) => e.kind === 'command' || e.kind === 'action').slice(-50).reverse();
   const protocolLog = logs.filter((e) => e.kind !== 'command' && e.kind !== 'action').slice(-50).reverse();
   const lastCommand = state.lastCommand || (commandLog[0] ? commandLog[0].message : 'None');
+  const advancedOpen = root.querySelector('details[data-advanced]')?.open === true;
+  const logLists = [...root.querySelectorAll('.log-list')];
+  const logScroll = logLists.map((el) => el.scrollTop);
 
   const bridgeNeeded = state.provider === 'youtube-music-bridge';
   const bridgeOk = !bridgeNeeded || state.bridgeConnected;
   root.innerHTML = `
     <div class="dashboard">
-      <div class="card" style="grid-column:1/-1;">
-        <span class="card-label">Setup</span>
-        <div class="log-msg" style="margin-top:8px; line-height:1.7;">
-          1. Pixel Companion: <strong>${statusLabel(state.serverConnection)}</strong> <span style="color:var(--muted)">(run <code>Start Pixel Pod.command</code>)</span><br>
-          2. Browser bridge: <strong>${bridgeNeeded ? (state.bridgeConnected ? 'Connected' : 'Not connected') : 'Not needed (simulated mode)'}</strong>${bridgeNeeded && !state.bridgeConnected ? ' — install/load the Pixel Companion Bridge extension, then open <a href="https://music.youtube.com/" target="_blank" rel="noreferrer">YouTube Music</a> and play a song.' : ''}<br>
-          3. Music: <strong>${escapeHtml(song.title || (bridgeNeeded ? 'Waiting for YouTube Music' : 'Waiting'))}</strong>
+      <div class="card setup-card" style="grid-column:1/-1;">
+        <div style="display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap;">
+          <div>
+            <span class="card-label">Setup</span>
+            <div style="font-size:22px; font-weight:600; letter-spacing:-0.01em; margin-top:4px;">Get Pixel Pod ready</div>
+            <div class="log-msg" style="margin-top:6px;">Mac test mode uses this companion. Product mode uses the Pixel Pod device.</div>
+          </div>
+          <span class="setup-pill ${bridgeOk && state.serverConnection === 'connected' && song.title ? 'is-ready' : ''}">${bridgeOk && state.serverConnection === 'connected' && song.title ? 'Ready' : 'Setup needed'}</span>
         </div>
-        <div class="controls" style="margin-top:12px; padding-top:0;">
+        <div class="setup-steps-grid" style="margin-top:16px;">
+          <div class="setup-step">
+            <div class="setup-step-num ${state.serverConnection === 'connected' ? 'ok' : ''}">1</div>
+            <div>
+              <div class="setup-step-title">Companion</div>
+              <div class="setup-step-text"><strong>${statusLabel(state.serverConnection)}</strong><span style="color:var(--muted)"> · run <code>Start Pixel Pod.command</code></span></div>
+            </div>
+          </div>
+          <div class="setup-step">
+            <div class="setup-step-num ${bridgeOk ? 'ok' : ''}">2</div>
+            <div>
+              <div class="setup-step-title">Browser bridge</div>
+              <div class="setup-step-text"><strong>${bridgeNeeded ? (state.bridgeConnected ? 'Connected' : 'Not connected') : 'Not needed'}</strong>${bridgeNeeded && !state.bridgeConnected ? '<span style="color:var(--muted)"> · load extension, then open YouTube Music</span>' : ''}</div>
+            </div>
+          </div>
+          <div class="setup-step">
+            <div class="setup-step-num ${song.title ? 'ok' : ''}">3</div>
+            <div>
+              <div class="setup-step-title">Music</div>
+              <div class="setup-step-text"><strong>${escapeHtml(song.title || (bridgeNeeded ? 'Waiting for YouTube Music' : 'Waiting'))}</strong>${song.artist ? `<span style="color:var(--muted)"> · ${escapeHtml(song.artist)}</span>` : ''}</div>
+            </div>
+          </div>
+        </div>
+        <div class="controls" style="margin-top:14px; padding-top:0;">
           <a class="btn btn-primary" href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
           <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, then select the browser-extension folder from Pixel Companion." onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText); this.textContent='Install steps copied'; setTimeout(()=>this.textContent='Copy extension install steps',1400);">Copy extension install steps</button>
         </div>
       </div>
-      <details class="card" style="grid-column:1/-1;">
-        <summary style="cursor:pointer; font-size:13px; font-weight:600; color:var(--muted);">Advanced details</summary>
-        <div style="margin-top:14px;">
       <div class="cards">
         <div class="card">
-          <span class="card-label">Server</span>
+          <span class="card-label">Connection health</span>
+          <span class="card-value ${bridgeOk && state.serverConnection === 'connected' ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}">${bridgeOk && state.serverConnection === 'connected' ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not ready')}</span>
+          <div class="log-msg" style="margin-top:6px;">Companion · Bridge · YouTube tab</div>
+        </div>
+        <div class="card">
+          <span class="card-label">Companion</span>
           <span class="card-value ${statusTone(state.serverConnection)}" data-testid="status-server">${statusLabel(state.serverConnection)}</span>
         </div>
         <div class="card">
-          <span class="card-label">Provider</span>
-          <span class="card-value mono">${escapeHtml(state.provider || 'unknown')}</span>
-        </div>
-        <div class="card">
-          <span class="card-label">Bridge</span>
+          <span class="card-label">Browser bridge</span>
           <span class="card-value ${state.provider === 'youtube-music-bridge' ? (state.bridgeConnected ? 'good' : 'bad') : ''}">${state.provider === 'youtube-music-bridge' ? (state.bridgeConnected ? 'Connected' : 'Disconnected') : 'Not used'}</span>
         </div>
         <div class="card">
-          <span class="card-label">Device</span>
-          <span class="card-value ${statusTone(state.simulatedDeviceConnection)}" data-testid="status-device">${statusLabel(state.simulatedDeviceConnection)}</span>
+          <span class="card-label">Active YouTube tab</span>
+          <span class="card-value">${escapeHtml(state.controlledTab?.title || (state.bridgeConnected ? 'Auto (detected)' : '—'))}</span>
+          <div class="log-msg" style="margin-top:6px;">${state.controlledTab ? (state.controlledTab.auto ? 'Auto-selected' : 'Selected in extension') : 'Use extension popup to choose a tab when multiple are open.'}</div>
         </div>
+        <div class="card">
+          <span class="card-label">Last command</span>
+          <span class="card-value mono" data-testid="info-last-command">${escapeHtml(lastCommand || 'None')}</span>
+          <div class="log-msg" style="margin-top:6px;">${state.lastCommandAck ? (state.lastCommandAck.ok ? `Confirmed: ${escapeHtml(state.lastCommandAck.action || 'command')}` : `Failed: ${escapeHtml(state.lastCommandAck.error || state.lastCommandAck.action || 'command')}`) : 'No confirmation yet'}</div>
+        </div>
+        <div class="card">
+          <span class="card-label">Playback</span>
+          <span class="card-value" data-testid="info-playback">${escapeHtml(np.playbackState || 'PAUSED')}</span>
+          <div class="log-msg" style="margin-top:6px;">Tab volume ${Math.round(Number.isFinite(np.volume) ? np.volume : 0)}% · YouTube Music only</div>
+        </div>
+      </div>
+
+      <details class="card" data-advanced style="grid-column:1/-1;" ${advancedOpen ? 'open' : ''}>
+        <summary style="cursor:pointer; font-size:13px; font-weight:600; color:var(--muted);">Advanced details</summary>
+        <div style="margin-top:14px;">
+      <div class="cards">
         <div class="card">
           <span class="card-label">WebSocket</span>
           <span class="card-value ${statusTone(state.wsConnection)}" data-testid="status-ws">${statusLabel(state.wsConnection)}</span>
         </div>
         <div class="card">
-          <span class="card-label">Last command</span>
-          <span class="card-value mono" data-testid="info-last-command">${escapeHtml(lastCommand || 'None')}</span>
+          <span class="card-label">Pixel Pod (sim/device)</span>
+          <span class="card-value ${statusTone(state.simulatedDeviceConnection)}" data-testid="status-device">${statusLabel(state.simulatedDeviceConnection)}</span>
+        </div>
+        <div class="card">
+          <span class="card-label">Mode</span>
+          <span class="card-value mono">${escapeHtml(state.provider || 'unknown')}</span>
         </div>
         <div class="card">
           <span class="card-label">Song</span>
           <span class="card-value" data-testid="info-song">${escapeHtml(song.title || 'None')}</span>
         </div>
         <div class="card">
-          <span class="card-label">Playback</span>
-          <span class="card-value" data-testid="info-playback">${escapeHtml(np.playbackState || 'PAUSED')}</span>
-        </div>
-        <div class="card">
-          <span class="card-label">Volume</span>
-          <span class="card-value" data-testid="info-volume">${Math.round(Number.isFinite(np.volume) ? np.volume : 0)}</span>
+          <span class="card-label">Tab volume</span>
+          <span class="card-value" data-testid="info-volume">${Math.round(Number.isFinite(np.volume) ? np.volume : 0)}%</span>
         </div>
         <div class="card">
           <span class="card-label">Network</span>
@@ -175,7 +218,6 @@ export function renderDashboard(root, state) {
         <button class="btn" data-dash-action="drop-ws" data-testid="dash-drop-ws">Disconnect WS</button>
         <button class="btn" data-dash-action="clear-log" data-testid="dash-clear-log">Clear log</button>
       </div>
-
 
       <div class="log-grid">
         <div class="log-panel">
@@ -208,6 +250,11 @@ function renderLog(entry) {
       <div class="log-msg ${entry.kind === 'ws' || entry.kind === 'http' ? 'mono' : ''}">${escapeHtml(entry.message || '')}</div>
     </li>
   `;
+}
+
+export function restoreDashboardState(root, scrollPositions) {
+  const lists = [...root.querySelectorAll('.log-list')];
+  lists.forEach((el, i) => { if (typeof scrollPositions[i] === 'number') el.scrollTop = scrollPositions[i]; });
 }
 
 function formatLogTime(iso) {

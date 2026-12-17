@@ -60,6 +60,14 @@ public class BridgeMusicProvider implements MusicProvider {
         return bridgeSessionRegistry.hasActiveSession();
     }
 
+    public com.pixelcompanion.model.ControlledTabPayload controlledTab() {
+        return bridgeSessionRegistry.controlledTab();
+    }
+
+    public com.pixelcompanion.model.CommandAckPayload lastAck() {
+        return bridgeSessionRegistry.lastAck();
+    }
+
     private PlaybackSnapshot empty(Instant now) {
         SongMetadata song = new SongMetadata("bridge-waiting", "Waiting for YouTube Music", "Open music.youtube.com",
                 "Pixel Companion Bridge", 0, "", 0);
