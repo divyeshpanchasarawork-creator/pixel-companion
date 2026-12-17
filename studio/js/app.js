@@ -1,4 +1,4 @@
-import { Actions } from './protocol.js';
+import { Actions, formatTime } from './protocol.js';
 import { createStore } from './state-store.js';
 import { SimulatedDevice } from './simulated-device.js';
 import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderAdvanced, renderDashboard, renderDevice, restoreDashboardState } from './ui.js';
@@ -13,6 +13,7 @@ const deviceRoot = document.getElementById('device-root');
 const dashboardRoot = document.getElementById('dashboard-root');
 const advancedRoot = document.getElementById('advanced-root');
 let lastTitle = '';
+let lastDeviceSignature = '';
 
 function syncTrackMarquee() {
   const title = deviceRoot.querySelector('[data-testid="song-title"]');
@@ -34,7 +35,7 @@ function syncTrackMarquee() {
   title.style.removeProperty('--marquee-duration');
 
   // Measure after layout settles (fonts/width changes can make first pass incorrect).
-  requestAnimationFrame(() => {
+  const measure = () => {
     const t = deviceRoot.querySelector('[data-testid="song-title"]');
     const tr = deviceRoot.querySelector('.track-title-track');
     const f = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
@@ -43,11 +44,51 @@ function syncTrackMarquee() {
     const shouldScroll = overflow > 6;
     if (!shouldScroll) return;
     const distance = f.scrollWidth + 28; // text width + gap
-    const duration = Math.max(10, Math.min(28, distance / 26));
+    const duration = Math.max(10, Math.min(28, distance / 24));
     t.style.setProperty('--marquee-distance', distance + 'px');
     t.style.setProperty('--marquee-duration', duration + 's');
     t.classList.add('is-marquee');
+  };
+  requestAnimationFrame(() => requestAnimationFrame(measure));
+  setTimeout(measure, 120);
+}
+
+function deviceSignature(state) {
+  const np = state.nowPlaying || {};
+  const song = np.song || {};
+  return JSON.stringify({
+    t: song.title || '',
+    a: song.artist || '',
+    al: song.album || '',
+    art: song.artworkUrl || '',
+    d: Number.isFinite(song.durationSeconds) ? song.durationSeconds : 0,
+    p: np.playbackState || '',
+    v: Number.isFinite(np.volume) ? Math.round(np.volume) : 0,
+    net: !!state.networkAvailable,
+    ws: state.wsConnection || '',
+    srv: state.serverConnection || '',
+    prov: state.provider || '',
+    tab: state.controlledTab?.title || ''
   });
+}
+
+function patchDeviceProgress(state) {
+  const np = state.nowPlaying || {};
+  const song = np.song || {};
+  const duration = Number.isFinite(song.durationSeconds) ? song.durationSeconds : 0;
+  const position = Math.min(Number.isFinite(np.positionSeconds) ? np.positionSeconds : 0, duration || (Number.isFinite(np.positionSeconds) ? np.positionSeconds : 0));
+  const progress = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  const cur = deviceRoot.querySelector('[data-testid="time-current"]');
+  const total = deviceRoot.querySelector('[data-testid="time-total"]');
+  const fill = deviceRoot.querySelector('.progress-fill');
+  const bar = deviceRoot.querySelector('[role="progressbar"]');
+  if (cur) cur.textContent = formatTime(position);
+  if (total) total.textContent = formatTime(duration);
+  if (fill) fill.style.width = progress + '%';
+  if (bar) {
+    bar.setAttribute('aria-valuemax', String(duration));
+    bar.setAttribute('aria-valuenow', String(Math.floor(position)));
+  }
 }
 
 function render() {
@@ -61,8 +102,16 @@ function render() {
     overall.className = `status-indicator ${ready ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}`;
     overall.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="status-indicator-text">${ready ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not connected')}</span>`;
   }
-  renderDevice(deviceRoot, state);
-  syncTrackMarquee();
+
+  const sig = deviceSignature(state);
+  if (sig !== lastDeviceSignature || !deviceRoot.querySelector('[data-testid="song-title"]')) {
+    renderDevice(deviceRoot, state);
+    lastDeviceSignature = sig;
+    syncTrackMarquee();
+  } else {
+    patchDeviceProgress(state);
+  }
+
   renderDashboard(dashboardRoot, state);
   if (advancedRoot) {
     const scroll = [...advancedRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
@@ -205,8 +254,10 @@ window.addEventListener('resize', () => {
 });
 
 if ('ResizeObserver' in window) {
-  const ro = new ResizeObserver(() => syncTrackMarquee());
-  // Observe once root exists; title is re-rendered so observe container.
+  const ro = new ResizeObserver(() => {
+    // re-measure when width changes (e.g. responsive layout)
+    if (lastDeviceSignature) syncTrackMarquee();
+  });
   ro.observe(deviceRoot);
 }
 
