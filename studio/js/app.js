@@ -14,7 +14,7 @@ const dashboardRoot = document.getElementById('dashboard-root');
 const advancedRoot = document.getElementById('advanced-root');
 let lastTitle = '';
 
-function syncTrackMarquee(force = false) {
+function syncTrackMarquee() {
   const title = deviceRoot.querySelector('[data-testid="song-title"]');
   const track = deviceRoot.querySelector('.track-title-track');
   const first = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
@@ -32,14 +32,22 @@ function syncTrackMarquee(force = false) {
   title.classList.remove('is-marquee');
   title.style.removeProperty('--marquee-distance');
   title.style.removeProperty('--marquee-duration');
-  const overflow = first.scrollWidth - title.clientWidth;
-  const shouldScroll = overflow > 8;
-  if (!shouldScroll) return;
-  const distance = first.scrollWidth + 28; // text width + gap
-  const duration = Math.max(10, Math.min(28, distance / 26));
-  title.style.setProperty('--marquee-distance', distance + 'px');
-  title.style.setProperty('--marquee-duration', duration + 's');
-  title.classList.add('is-marquee');
+
+  // Measure after layout settles (fonts/width changes can make first pass incorrect).
+  requestAnimationFrame(() => {
+    const t = deviceRoot.querySelector('[data-testid="song-title"]');
+    const tr = deviceRoot.querySelector('.track-title-track');
+    const f = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
+    if (!t || !tr || !f) return;
+    const overflow = f.scrollWidth - t.clientWidth;
+    const shouldScroll = overflow > 6;
+    if (!shouldScroll) return;
+    const distance = f.scrollWidth + 28; // text width + gap
+    const duration = Math.max(10, Math.min(28, distance / 26));
+    t.style.setProperty('--marquee-distance', distance + 'px');
+    t.style.setProperty('--marquee-duration', duration + 's');
+    t.classList.add('is-marquee');
+  });
 }
 
 function render() {
@@ -195,5 +203,15 @@ window.addEventListener('resize', () => {
   // Re-measure marquee when layout width changes.
   syncTrackMarquee();
 });
+
+if ('ResizeObserver' in window) {
+  const ro = new ResizeObserver(() => syncTrackMarquee());
+  // Observe once root exists; title is re-rendered so observe container.
+  ro.observe(deviceRoot);
+}
+
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => syncTrackMarquee()).catch(() => {});
+}
 
 window.pixelCompanionStudio = { store, device: pod, Actions };

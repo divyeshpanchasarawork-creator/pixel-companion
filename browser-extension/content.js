@@ -55,13 +55,21 @@ function getVolumeSlider() {
   ]);
 }
 
+function readSliderVolume(slider) {
+  if (!slider) return null;
+  const raw = slider.value ?? slider.getAttribute?.('value') ?? slider.getAttribute?.('aria-valuenow') ?? slider.getAttribute?.('aria-valuetext');
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return null;
+  // Some sliders expose 0..1, most YTM sliders expose 0..100.
+  if (value >= 0 && value <= 1) return clampVolume(value * 100);
+  if (value > 100 && value <= 1000) return clampVolume(value / 10);
+  return clampVolume(value);
+}
+
 function getVolume() {
   const slider = getVolumeSlider();
-  if (slider) {
-    const raw = slider.value ?? slider.getAttribute?.('value') ?? slider.getAttribute?.('aria-valuenow');
-    const value = Number(raw);
-    if (Number.isFinite(value)) return clampVolume(value);
-  }
+  const sliderVol = readSliderVolume(slider);
+  if (sliderVol != null) return sliderVol;
   const video = document.querySelector('video');
   if (video && typeof video.volume === 'number') return clampVolume(video.volume * 100);
   return 50;
@@ -118,24 +126,34 @@ function setVolume(nextVolume) {
   const slider = getVolumeSlider();
   if (slider) {
     try {
-      slider.value = next;
-      if (typeof slider.setAttribute === 'function') slider.setAttribute('value', String(next));
-      if ('immediateValue' in slider) slider.immediateValue = next;
-      slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-      slider.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-      slider.dispatchEvent(new CustomEvent('immediate-value-change', { bubbles: true, composed: true, detail: { value: next } }));
-      slider.dispatchEvent(new CustomEvent('immediate-value-changed', { bubbles: true, composed: true, detail: { value: next } }));
-      slider.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: next } }));
+      const current = readSliderVolume(slider);
+      // Avoid re-applying same value to prevent feedback loops.
+      if (current !== next) {
+        slider.value = next;
+        if (typeof slider.setAttribute === 'function') {
+          slider.setAttribute('value', String(next));
+          slider.setAttribute('aria-valuenow', String(next));
+        }
+        if ('immediateValue' in slider) slider.immediateValue = next;
+        // Fire minimal events; avoid duplicating value-changed variants that can cause YT to reapply unexpectedly.
+        slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        slider.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      }
       applied = true;
     } catch (_) {
-      // fall back to media element
+      // fall back to media element below
     }
   }
-  const video = document.querySelector('video');
-  if (video) {
-    try { video.volume = next / 100; applied = true; } catch (_) {}
-    if (next > 0 && video.muted) {
-      try { video.muted = false; } catch (_) {}
+
+  // Only touch the media element when no slider is available.
+  if (!slider) {
+    const video = document.querySelector('video');
+    if (video) {
+      try {
+        video.volume = next / 100;
+        if (next > 0 && video.muted) video.muted = false;
+        applied = true;
+      } catch (_) {}
     }
   }
   return applied;
@@ -143,7 +161,9 @@ function setVolume(nextVolume) {
 
 function changeVolume(direction) {
   const delta = direction === 'up' ? 10 : -10;
-  return setVolume(getVolume() + delta);
+  // Use the slider's actual current value when available to stay in sync with YT UI.
+  const base = getVolume();
+  return setVolume(base + delta);
 }
 
 function handleCommand(action) {
@@ -179,8 +199,9 @@ function handleCommand(action) {
     default:
       ok = false;
   }
-  setTimeout(() => sendState(true), 120);
-  setTimeout(() => sendState(true), 500);
+  // Give YT a moment to apply volume/player changes before reporting observed state.
+  setTimeout(() => sendState(true), 80);
+  setTimeout(() => sendState(true), 350);
   return ok;
 }
 
