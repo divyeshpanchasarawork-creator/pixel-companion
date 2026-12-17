@@ -61,7 +61,14 @@ export function renderDevice(root, state) {
           </div>
           <div class="track-meta">
             <p class="track-kicker">Now playing</p>
-            <h3 class="track-title" data-testid="song-title" title="${escapeHtml(title)}">${escapeHtml(title)}</h3>
+            <div class="track-title-wrap">
+              <h3 class="track-title" data-testid="song-title" title="${escapeHtml(title)}">
+                <span class="track-title-track">
+                  <span class="track-title-text">${escapeHtml(title)}</span>
+                  <span class="track-title-text track-title-copy" aria-hidden="true">${escapeHtml(title)}</span>
+                </span>
+              </h3>
+            </div>
             <p class="track-artist" data-testid="song-artist">${escapeHtml(artist)}</p>
             <p class="track-album">${escapeHtml(album !== '—' ? album : (playing || state.lastCommand ? 'YouTube Music' : ''))}</p>
             <div class="track-meta-row">
@@ -117,29 +124,20 @@ export function renderDevice(root, state) {
   `;
 }
 
-export function renderDashboard(root, state) {
+function getConnectionModel(state) {
   const np = state.nowPlaying || {};
   const song = np.song || {};
-  const logs = state.logs || [];
-  const commandLog = logs.filter((e) => e.kind === 'command' || e.kind === 'action').slice(-50).reverse();
-  const protocolLog = logs.filter((e) => e.kind !== 'command' && e.kind !== 'action').slice(-50).reverse();
-  const lastCommand = state.lastCommand || (commandLog[0] ? commandLog[0].message : 'None');
-  const advancedOpen = root.querySelector('details[data-advanced]')?.open === true;
-
   const bridgeNeeded = state.provider === 'youtube-music-bridge';
   const bridgeOk = !bridgeNeeded || state.bridgeConnected;
   const overallReady = bridgeOk && state.serverConnection === 'connected';
   const overallLabel = overallReady ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not ready');
   const overallTone = overallReady ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad');
   const tabLabel = state.controlledTab?.title || (state.bridgeConnected ? 'Auto-detected YouTube Music tab' : 'No active tab');
-  const cmdAck = state.lastCommandAck;
-  const cmdAckText = !state.lastCommand
-    ? 'No command sent'
-    : !cmdAck
-      ? 'Sent (no confirmation yet)'
-      : (cmdAck.action !== state.lastCommand
-        ? 'Sent (confirmation pending)'
-        : (cmdAck.ok ? `Confirmed: ${cmdAck.action}` : `Failed: ${cmdAck.error || cmdAck.action || 'command'}`));
+  return { np, song, bridgeNeeded, bridgeOk, overallReady, overallLabel, overallTone, tabLabel };
+}
+
+export function renderDashboard(root, state) {
+  const { np, song, bridgeNeeded, bridgeOk, overallReady, overallLabel, overallTone, tabLabel } = getConnectionModel(state);
 
   root.innerHTML = `
     <div class="connection">
@@ -203,10 +201,32 @@ export function renderDashboard(root, state) {
         <span class="ready-dot" aria-hidden="true"></span>
         <span>Connected to ${escapeHtml(song.artist ? song.artist : 'YouTube Music')}. Controls are live.</span>
       </div>`}
+    </div>
+  `;
+}
 
-      <details class="advanced" data-advanced ${advancedOpen ? 'open' : ''}>
-        <summary class="advanced-summary">Advanced details</summary>
-        <div class="advanced-body">
+export function renderAdvanced(root, state) {
+  const { np, song } = getConnectionModel(state);
+  const logs = state.logs || [];
+  const commandLog = logs.filter((e) => e.kind === 'command' || e.kind === 'action').slice(-50).reverse();
+  const protocolLog = logs.filter((e) => e.kind !== 'command' && e.kind !== 'action').slice(-50).reverse();
+  const lastCommand = state.lastCommand || (commandLog[0] ? commandLog[0].message : 'None');
+  const advancedOpen = root.querySelector('details[data-advanced]')?.open === true;
+  const cmdAck = state.lastCommandAck;
+  const cmdAckText = !state.lastCommand
+    ? 'No command sent'
+    : !cmdAck
+      ? 'Sent (no confirmation yet)'
+      : (cmdAck.action !== state.lastCommand
+        ? 'Sent (confirmation pending)'
+        : (cmdAck.ok ? `Confirmed: ${cmdAck.action}` : `Failed: ${cmdAck.error || cmdAck.action || 'command'}`));
+
+  root.innerHTML = `
+    <details class="advanced" data-advanced ${advancedOpen ? 'open' : ''}>
+      <summary class="advanced-summary">Advanced details</summary>
+      <div class="advanced-body">
+        <div class="advanced-section">
+          <div class="advanced-section-label">Diagnostics</div>
           <div class="status-list status-list-compact">
             <div class="status-row"><span class="status-name">WebSocket</span><span class="status-val ${statusTone(state.wsConnection)}" data-testid="status-ws"><span class="dot"></span>${statusLabel(state.wsConnection)}</span></div>
             <div class="status-row"><span class="status-name">Simulated device</span><span class="status-val ${statusTone(state.simulatedDeviceConnection)}" data-testid="status-device"><span class="dot"></span>${statusLabel(state.simulatedDeviceConnection)}</span></div>
@@ -217,11 +237,17 @@ export function renderDashboard(root, state) {
             <div class="status-row status-row-stack"><span class="status-name">Command confirmation</span><span class="status-val muted">${escapeHtml(cmdAckText)}</span></div>
             <div class="status-row"><span class="status-name">Network</span><span class="status-val">${state.networkAvailable ? 'Available' : 'Disconnected'}</span></div>
           </div>
+        </div>
+        <div class="advanced-section">
+          <div class="advanced-section-label">Actions</div>
           <div class="debug-actions">
             <button class="btn btn-small" data-dash-action="toggle-network" data-testid="dash-toggle-network">${state.networkAvailable ? 'Simulate network off' : 'Restore network'}</button>
             <button class="btn btn-small" data-dash-action="drop-ws" data-testid="dash-drop-ws">Disconnect WS</button>
             <button class="btn btn-small" data-dash-action="clear-log" data-testid="dash-clear-log">Clear log</button>
           </div>
+        </div>
+        <div class="advanced-section">
+          <div class="advanced-section-label">Logs</div>
           <div class="log-grid">
             <div class="log-panel">
               <div class="log-head">Commands</div>
@@ -237,8 +263,8 @@ export function renderDashboard(root, state) {
             </div>
           </div>
         </div>
-      </details>
-    </div>
+      </div>
+    </details>
   `;
 }
 

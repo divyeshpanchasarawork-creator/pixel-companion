@@ -1,7 +1,7 @@
 import { Actions } from './protocol.js';
 import { createStore } from './state-store.js';
 import { SimulatedDevice } from './simulated-device.js';
-import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderDashboard, renderDevice, restoreDashboardState } from './ui.js';
+import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderAdvanced, renderDashboard, renderDevice, restoreDashboardState } from './ui.js';
 
 function deriveWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -11,6 +11,26 @@ function deriveWsUrl() {
 const store = createStore();
 const deviceRoot = document.getElementById('device-root');
 const dashboardRoot = document.getElementById('dashboard-root');
+const advancedRoot = document.getElementById('advanced-root');
+
+function syncTrackMarquee() {
+  const title = deviceRoot.querySelector('[data-testid="song-title"]');
+  const track = deviceRoot.querySelector('.track-title-track');
+  const first = deviceRoot.querySelector('.track-title-text:not(.track-title-copy)');
+  if (!title || !track || !first) return;
+  // Reset to measurement state
+  title.classList.remove('is-marquee');
+  title.style.removeProperty('--marquee-distance');
+  title.style.removeProperty('--marquee-duration');
+  const overflow = first.scrollWidth - title.clientWidth;
+  const shouldScroll = overflow > 8;
+  if (!shouldScroll) return;
+  const distance = first.scrollWidth + 28; // text width + gap
+  const duration = Math.max(8, Math.min(26, distance / 30));
+  title.style.setProperty('--marquee-distance', distance + 'px');
+  title.style.setProperty('--marquee-duration', duration + 's');
+  title.classList.add('is-marquee');
+}
 
 function render() {
   const state = store.getState();
@@ -24,9 +44,13 @@ function render() {
     overall.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="status-indicator-text">${ready ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not connected')}</span>`;
   }
   renderDevice(deviceRoot, state);
-  const scroll = [...dashboardRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
+  syncTrackMarquee();
   renderDashboard(dashboardRoot, state);
-  restoreDashboardState(dashboardRoot, scroll);
+  if (advancedRoot) {
+    const scroll = [...advancedRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
+    renderAdvanced(advancedRoot, state);
+    restoreDashboardState(advancedRoot, scroll);
+  }
 }
 
 store.subscribe(render);
@@ -133,7 +157,7 @@ async function handleCommand(action) {
 }
 
 bindDeviceControls(deviceRoot, handleCommand);
-bindDashboardControls(dashboardRoot, {
+const dashboardHandlers = {
   onToggleNetwork() {
     const next = !store.getState().networkAvailable;
     pod.setNetworkAvailable(next);
@@ -147,12 +171,19 @@ bindDashboardControls(dashboardRoot, {
   onClearLog() {
     store.dispatch({ type: 'log/clear' });
   }
-});
+};
+bindDashboardControls(dashboardRoot, dashboardHandlers);
+if (advancedRoot) bindDashboardControls(advancedRoot, dashboardHandlers);
 bindKeyboard(document, handleCommand);
 
 pod.connect().catch((err) => {
   store.dispatch({ type: 'log/add', level: 'error', kind: 'error', message: 'Initial connect failed: ' + err.message, at: new Date().toISOString() });
   store.dispatch({ type: 'server/status', status: 'disconnected' });
+});
+
+window.addEventListener('resize', () => {
+  // Re-measure marquee when layout width changes.
+  syncTrackMarquee();
 });
 
 window.pixelCompanionStudio = { store, device: pod, Actions };

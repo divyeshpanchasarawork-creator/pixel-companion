@@ -28,6 +28,23 @@ function clampVolume(value) {
   return Math.max(0, Math.min(100, Math.round(num)));
 }
 
+function upgradeArtworkUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    // YouTube Music / Google CDN thumbnails often encode size as =w60-h60-...
+    if (raw.includes('googleusercontent.com')) {
+      const upgraded = raw
+        .replace(/=w\d+-h\d+([^?]*)/, '=w544-h544$1')
+        .replace(/=s\d+([^?]*)/, '=s544$1');
+      return upgraded;
+    }
+    return raw;
+  } catch (_e) {
+    return raw;
+  }
+}
+
 function getVolumeSlider() {
   return qs([
     'ytmusic-player-bar #volume-slider',
@@ -58,7 +75,8 @@ function getPlaybackState() {
   const artist = subtitleParts[0] || 'Unknown artist';
   const album = subtitleParts[1] || 'YouTube Music';
   const artworkNode = qs(['ytmusic-player-bar img', '#song-image img', '.thumbnail-image-wrapper img']);
-  const artworkUrl = artworkNode ? (artworkNode.currentSrc || artworkNode.src || '') : '';
+  const artworkRaw = artworkNode ? (artworkNode.currentSrc || artworkNode.src || '') : '';
+  const artworkUrl = upgradeArtworkUrl(artworkRaw);
   const timeInfo = textFrom(qs(['ytmusic-player-bar .time-info', '.time-info.ytmusic-player-bar']));
   let durationSeconds = video && Number.isFinite(video.duration) ? Math.floor(video.duration) : 0;
   let positionSeconds = video && Number.isFinite(video.currentTime) ? Math.floor(video.currentTime) : 0;
