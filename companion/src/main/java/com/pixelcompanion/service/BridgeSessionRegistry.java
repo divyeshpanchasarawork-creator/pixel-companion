@@ -75,6 +75,9 @@ public class BridgeSessionRegistry {
     public void sendCommand(Action action, String requestId) {
         WebSocketSession current = session.get();
         if (current == null || !current.isOpen()) {
+            if (current != null && !current.isOpen()) {
+                remove(current);
+            }
             throw new IllegalStateException("YouTube Music bridge is not connected");
         }
         try {
@@ -89,6 +92,7 @@ public class BridgeSessionRegistry {
             }
         } catch (IOException e) {
             pendingCommands.remove(requestId);
+            remove(current);
             throw new IllegalStateException("Failed to send command to YouTube Music bridge", e);
         }
     }
