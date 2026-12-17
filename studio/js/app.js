@@ -20,8 +20,8 @@ function render() {
   if (overall) {
     const bridgeOk = state.provider !== 'youtube-music-bridge' || state.bridgeConnected;
     const ready = state.serverConnection === 'connected' && bridgeOk;
-    overall.className = `mode-pill ${ready ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}`;
-    overall.innerHTML = `<span class="dot"></span>${ready ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Disconnected')}`;
+    overall.className = `status-indicator ${ready ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}`;
+    overall.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="status-indicator-text">${ready ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not connected')}</span>`;
   }
   renderDevice(deviceRoot, state);
   const scroll = [...dashboardRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
