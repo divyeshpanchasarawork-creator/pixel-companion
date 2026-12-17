@@ -16,6 +16,7 @@ const state = {
 let socket = null;
 let reconnectTimer = null;
 let reconnectDelay = 1000;
+let pingTimer = null;
 
 function isAllowedBridgeUrl(value) {
   try {
@@ -101,8 +102,27 @@ async function updateBadge() {
 
 function wsSend(message) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-  socket.send(JSON.stringify(message));
-  return true;
+  try {
+    socket.send(JSON.stringify(message));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function stopPing() {
+  if (pingTimer) {
+    clearInterval(pingTimer);
+    pingTimer = null;
+  }
+}
+
+function startPing() {
+  stopPing();
+  pingTimer = setInterval(() => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    wsSend({ type: 'BRIDGE_PING', ts: Date.now() });
+  }, 15000);
 }
 
 function verifyCommandResult(action, before, after, dispatchedOk) {
@@ -131,6 +151,7 @@ function scheduleReconnect() {
 }
 
 function closeSocket() {
+  stopPing();
   if (socket) {
     try { socket.onclose = null; socket.close(); } catch {}
   }
@@ -172,6 +193,7 @@ function connect() {
     state.lastError = '';
     reconnectDelay = 1000;
     wsSend({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.3.0' });
+    startPing();
     await updateBadge();
     await requestStateFromTab(true);
   };
@@ -204,10 +226,15 @@ function connect() {
           ok = false;
         }
         wsSend({ type: 'BRIDGE_ACK', requestId: message.requestId, action: message.action, ok, error: err || undefined, observedState: observed || undefined });
+      } else if (message.type === 'BRIDGE_PING') {
+        wsSend({ type: 'BRIDGE_PONG', ts: Date.now() });
+      } else if (message.type === 'BRIDGE_PONG') {
+        // keepalive ack
       }
     } catch (_) {}
   };
   socket.onclose = async () => {
+    stopPing();
     state.companionConnected = false;
     state.lastError = 'Disconnected';
     await updateBadge();

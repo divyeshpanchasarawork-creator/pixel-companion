@@ -80,8 +80,14 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
                 bridgeSessionRegistry.recordAck(root.path("requestId").asText(null), root.path("ok").asBoolean(false), root.path("error").asText(null));
                 log.debug("Bridge ack: {}", root.path("requestId").asText());
             }
+            case "BRIDGE_PING" -> {
+                session.sendMessage(new TextMessage(objectMapper.writeValueAsString(java.util.Map.of("type", "BRIDGE_PONG", "ts", Instant.now(clock).toString()))));
+            }
+            case "BRIDGE_PONG" -> {
+                // keepalive response, lastSeen already updated
+            }
             case "BRIDGE_ERROR" -> log.warn("Bridge error: {}", root.path("message").asText());
-            default -> log.warn("Unknown bridge message type: {}", type);
+            default -> log.debug("Ignoring unknown bridge message type: {}", type);
         }
     }
 

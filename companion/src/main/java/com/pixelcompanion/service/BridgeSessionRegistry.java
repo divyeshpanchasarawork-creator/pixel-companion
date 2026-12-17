@@ -9,6 +9,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,6 +17,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 public class BridgeSessionRegistry {
+
+    private static final Duration SESSION_STALE_AFTER = Duration.ofSeconds(45);
 
     private final ObjectMapper objectMapper;
     private final AtomicReference<WebSocketSession> session = new AtomicReference<>();
@@ -61,7 +64,19 @@ public class BridgeSessionRegistry {
 
     public boolean hasActiveSession() {
         WebSocketSession current = session.get();
-        return current != null && current.isOpen();
+        if (current == null) return false;
+        if (!current.isOpen()) {
+            remove(current);
+            return false;
+        }
+        Instant seen = lastSeen.get();
+        if (seen != null && seen.isBefore(Instant.now().minus(SESSION_STALE_AFTER))) {
+            // stale session; treat as disconnected so UI/commands don't hang
+            try { current.close(); } catch (IOException ignored) {}
+            remove(current);
+            return false;
+        }
+        return true;
     }
 
     public Instant lastSeen() {
