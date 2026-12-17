@@ -11,9 +11,10 @@
 <body>
   <div class="app">
     <header class="topbar">
-      <div>
-        <p class="eyebrow">Pixel Pod</p>
+      <div class="brand">
+        <p class="eyebrow">pixelpod.</p>
         <h1 class="title">Studio</h1>
+        <p class="subtitle">Your little music companion</p>
       </div>
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end;">
         <span class="mode-pill warn" id="overall-pill"><span class="dot"></span>Checking connection</span>
@@ -22,21 +23,23 @@
     </header>
 
     <main class="layout">
-      <section class="panel" aria-labelledby="device-heading">
-        <div class="panel-head">
-          <p class="eyebrow">Device</p>
-          <h2 id="device-heading">Pixel Pod</h2>
-          <p class="muted">Live device state. Controls use the same protocol as the real Pixel Pod.</p>
+      <section class="panel panel-hero" aria-labelledby="device-heading">
+        <div class="panel-head panel-head-row">
+          <div>
+            <p class="eyebrow">Now playing</p>
+            <h2 id="device-heading">Pixel Pod</h2>
+            <p class="muted">Controls the active YouTube Music tab through the local companion.</p>
+          </div>
         </div>
         <div id="device-root"></div>
-        <p class="keyboard-hint">Keys: Left/Right track, Space play/pause, Up/Down volume.</p>
+        <p class="keyboard-hint">Keys: Left/Right track · Space play/pause · Up/Down tab volume</p>
       </section>
 
       <section class="panel" aria-labelledby="dashboard-heading">
         <div class="panel-head">
-          <p class="eyebrow">Setup</p>
-          <h2 id="dashboard-heading">Status</h2>
-          <p class="muted">Connect the browser bridge, open YouTube Music, and your Pixel Pod is ready to control playback.</p>
+          <p class="eyebrow">Companion</p>
+          <h2 id="dashboard-heading">Connection & setup</h2>
+          <p class="muted">Real-time status from the local companion and browser bridge. No mock data.</p>
         </div>
         <div id="dashboard-root"></div>
       </section>

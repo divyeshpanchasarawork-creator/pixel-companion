@@ -42,11 +42,20 @@ export function renderDevice(root, state) {
   const connLabel = wifi ? 'Connected' : 'Offline';
   const connClass = wifi ? 'is-online' : 'is-offline';
 
+  const ack = state.lastCommandAck;
+  const ackLabel = !state.lastCommand
+    ? 'No command sent yet'
+    : !ack
+      ? 'Sent · waiting for confirmation'
+      : (ack.action !== state.lastCommand ? 'Sent · confirmation pending' : (ack.ok ? 'Confirmed in browser' : `Failed: ${ack.error || 'unknown error'}`));
+  const ackTone = !state.lastCommand ? '' : (!ack || ack.action !== state.lastCommand ? 'warn' : (ack.ok ? 'good' : 'bad'));
+  const tabTitle = state.controlledTab?.title || (state.bridgeConnected ? 'Auto-detected tab' : 'No tab connected');
+
   root.innerHTML = `
     <div class="device">
-      <div class="device-screen" data-testid="device-screen">
+      <div class="device-screen hero-screen" data-testid="device-screen">
         <div class="device-top">
-          <div style="display:flex; align-items:center; gap:10px;">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0;">
             <span class="device-label">Pixel Pod</span>
             <span class="mode-pill ${connClass === 'is-online' ? 'good' : 'warn'}" data-testid="mode-pill"><span class="dot"></span>${state.provider === 'youtube-music-bridge' ? 'Mac test mode' : 'Local mode'}</span>
           </div>
@@ -54,16 +63,24 @@ export function renderDevice(root, state) {
             <span class="status-dot" aria-hidden="true"></span>${connLabel}
           </span>
         </div>
-        <div class="now-playing">
-          <div class="artwork">
-            ${art ? `<img src="${escapeHtml(art)}" alt="Album artwork for ${escapeHtml(album)}" data-testid="artwork"/>` : `<span data-testid="artwork">No Art</span>`}
+
+        <div class="now-playing now-playing-hero">
+          <div class="artwork artwork-hero">
+            ${art ? `<img src="${escapeHtml(art)}" alt="Album artwork for ${escapeHtml(album)}" data-testid="artwork"/>` : `<div class="artwork-empty" data-testid="artwork"><span>No artwork</span></div>`}
           </div>
           <div class="track-meta">
-            <p class="track-title" data-testid="song-title">${escapeHtml(title)}</p>
-            <p class="track-artist" data-testid="song-artist">${escapeHtml(artist)}</p>
+            <p class="eyebrow" style="margin-bottom:10px;">Now playing</p>
+            <p class="track-title hero-title" data-testid="song-title">${escapeHtml(title)}</p>
+            <p class="track-artist hero-artist" data-testid="song-artist">${escapeHtml(artist)}</p>
             <p class="track-album">${escapeHtml(album)}</p>
+            <div class="hero-meta">
+              <span class="meta-chip ${playing ? 'good' : ''}">${playing ? 'Playing' : 'Paused'}</span>
+              <span class="meta-chip">Tab ${volume}%</span>
+              <span class="meta-chip meta-chip-muted" title="${escapeHtml(tabTitle)}">${escapeHtml(tabTitle)}</span>
+            </div>
           </div>
         </div>
+
         <div class="progress">
           <div class="progress-time">
             <span data-testid="time-current">${formatTime(position)}</span>
@@ -75,7 +92,7 @@ export function renderDevice(root, state) {
         </div>
       </div>
 
-      <div class="transport" aria-label="Playback controls">
+      <div class="transport transport-hero" aria-label="Playback controls">
         <button class="icon-btn" data-action="PREVIOUS" aria-label="Previous" data-testid="btn-previous">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM20 6l-9 6 9 6z"/></svg>
         </button>
@@ -87,18 +104,26 @@ export function renderDevice(root, state) {
         <button class="icon-btn" data-action="NEXT" aria-label="Next" data-testid="btn-next">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM4 6l9 6-9 6z"/></svg>
         </button>
+        <div class="transport-divider"></div>
+        <button class="btn" data-action="VOLUME_DOWN" aria-label="Volume down" data-testid="btn-vol-down">−</button>
+        <div class="volume-readout">
+          <span class="volume-label">Tab volume</span>
+          <span class="volume-value" data-testid="volume-value">${volume}</span>
+        </div>
+        <button class="btn" data-action="VOLUME_UP" aria-label="Volume up" data-testid="btn-vol-up">+</button>
       </div>
 
-      <div class="volume-row" aria-label="Volume">
-        <span class="volume-label">Tab volume</span>
-        <div class="volume-track"><div class="volume-fill" style="width:${volume}%"></div></div>
-        <span class="volume-value" data-testid="volume-value">${volume}</span>
+      <div class="command-confirm">
+        <div>
+          <span class="card-label">Command</span>
+          <div class="command-confirm-main">${escapeHtml(state.lastCommand || 'None')}</div>
+        </div>
+        <div class="command-confirm-status ${ackTone}">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>${escapeHtml(ackLabel)}</span>
+        </div>
       </div>
-      <div class="log-msg" style="margin-top:-2px; margin-bottom:8px;">Controls YouTube Music tab only. System volume is not changed.</div>
-      <div class="transport" style="justify-content:flex-start; gap:8px; margin-top:-4px;">
-        <button class="btn" data-action="VOLUME_DOWN" aria-label="Volume down" data-testid="btn-vol-down">Volume down</button>
-        <button class="btn" data-action="VOLUME_UP" aria-label="Volume up" data-testid="btn-vol-up">Volume up</button>
-      </div>
+      <div class="log-msg" style="margin-top:10px;">Controls the active YouTube Music tab only. System volume is not changed.</div>
     </div>
   `;
 }
