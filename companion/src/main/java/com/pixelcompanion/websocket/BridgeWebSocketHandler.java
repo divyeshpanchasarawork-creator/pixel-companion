@@ -78,6 +78,11 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
             }
             case "BRIDGE_ACK" -> {
                 bridgeSessionRegistry.recordAck(root.path("requestId").asText(null), root.path("ok").asBoolean(false), root.path("error").asText(null));
+                if ("youtube-music-bridge".equalsIgnoreCase(musicProviderRouter.providerName())) {
+                    for (String deviceId : pixelCompanionService.connectedDeviceIds()) {
+                        pixelCompanionService.publishStateForDevice(deviceId);
+                    }
+                }
                 log.debug("Bridge ack: {}", root.path("requestId").asText());
             }
             case "BRIDGE_PING" -> {

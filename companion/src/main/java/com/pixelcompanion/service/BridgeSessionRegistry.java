@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class BridgeSessionRegistry {
 
     private static final Duration SESSION_STALE_AFTER = Duration.ofSeconds(45);
+    private static final Duration COMMAND_ACK_TIMEOUT = Duration.ofSeconds(20);
 
     private final ObjectMapper objectMapper;
     private final AtomicReference<WebSocketSession> session = new AtomicReference<>();
@@ -26,6 +27,7 @@ public class BridgeSessionRegistry {
     private final AtomicReference<ControlledTabPayload> controlledTab = new AtomicReference<>();
     private final AtomicReference<CommandAckPayload> lastAck = new AtomicReference<>();
     private final Map<String, Action> pendingCommands = new ConcurrentHashMap<>();
+    private final Map<String, Instant> pendingCommandAt = new ConcurrentHashMap<>();
 
     public BridgeSessionRegistry(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -47,6 +49,7 @@ public class BridgeSessionRegistry {
             controlledTab.set(null);
             lastAck.set(null);
             pendingCommands.clear();
+            pendingCommandAt.clear();
         }
     }
 
@@ -97,6 +100,7 @@ public class BridgeSessionRegistry {
         }
         try {
             pendingCommands.put(requestId, action);
+            pendingCommandAt.put(requestId, Instant.now());
             Map<String, Object> message = Map.of(
                     "type", "BRIDGE_COMMAND",
                     "requestId", requestId,
@@ -107,6 +111,7 @@ public class BridgeSessionRegistry {
             }
         } catch (IOException e) {
             pendingCommands.remove(requestId);
+            pendingCommandAt.remove(requestId);
             remove(current);
             throw new IllegalStateException("Failed to send command to YouTube Music bridge", e);
         }
@@ -114,7 +119,27 @@ public class BridgeSessionRegistry {
 
     public void recordAck(String requestId, boolean ok, String error) {
         Action action = requestId != null ? pendingCommands.remove(requestId) : null;
+        if (requestId != null) pendingCommandAt.remove(requestId);
+        if (action == null && requestId != null) {
+            CommandAckPayload prev = lastAck.get();
+            String prevAction = prev != null ? prev.action() : null;
+            lastAck.set(new CommandAckPayload(prevAction, ok, error, Instant.now()));
+            return;
+        }
         lastAck.set(new CommandAckPayload(action != null ? action.name() : null, ok, error, Instant.now()));
+    }
+
+    public void expirePendingCommands() {
+        Instant cutoff = Instant.now().minus(COMMAND_ACK_TIMEOUT);
+        pendingCommandAt.forEach((requestId, at) -> {
+            if (at.isBefore(cutoff)) {
+                Action action = pendingCommands.remove(requestId);
+                pendingCommandAt.remove(requestId);
+                if (action != null) {
+                    lastAck.set(new CommandAckPayload(action.name(), false, "Command confirmation timed out", Instant.now()));
+                }
+            }
+        });
     }
 
     public CommandAckPayload lastAck() {

@@ -61,6 +61,12 @@ public class MusicProviderRouter implements MusicProvider {
         return isBridgeProvider() ? bridgeMusicProvider.lastAck() : null;
     }
 
+    public void expirePendingCommandAcks() {
+        if (isBridgeProvider()) {
+            bridgeMusicProvider.expirePendingCommands();
+        }
+    }
+
     private boolean isBridgeProvider() {
         return "youtube-music-bridge".equalsIgnoreCase(provider)
                 || "youtube".equalsIgnoreCase(provider)

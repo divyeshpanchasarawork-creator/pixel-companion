@@ -68,6 +68,10 @@ public class BridgeMusicProvider implements MusicProvider {
         return bridgeSessionRegistry.lastAck();
     }
 
+    public void expirePendingCommands() {
+        bridgeSessionRegistry.expirePendingCommands();
+    }
+
     private PlaybackSnapshot empty(Instant now) {
         SongMetadata song = new SongMetadata("bridge-waiting", "Waiting for YouTube Music", "Open music.youtube.com",
                 "Pixel Companion Bridge", 0, "", 0);

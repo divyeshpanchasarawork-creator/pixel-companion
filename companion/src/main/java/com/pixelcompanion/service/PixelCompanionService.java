@@ -141,6 +141,9 @@ public class PixelCompanionService {
 
     public void tick() {
         Instant now = clock.instant();
+        if (musicProvider instanceof com.pixelcompanion.music.MusicProviderRouter router) {
+            router.expirePendingCommandAcks();
+        }
         PlaybackSnapshot snapshot = musicProvider.snapshot(now);
         for (String deviceId : deviceRegistry.connectedDeviceIds()) {
             statePublisher.publishState(deviceId, snapshot, now);
