@@ -4,13 +4,6 @@ Pixel Pod is a local music-companion project (ESP32 device + desktop Studio + br
 
 ## What it is
 - `companion/`: Java 21 + Spring Boot backend (local API + WebSocket)
-- `studio/`: web UI served by the backend at `/studio/` (Pixel Pod Studio)
-- `browser-extension/`: Chrome bridge for YouTube Music (by Divyesh Panchasara)
-- `docs/protocol.md`: device/backend protocol
-- `firmware/esp32/`: firmware placeholder
-
-## What it is
-- `companion/`: Java 21 + Spring Boot backend (local API + WebSocket)
 - `studio/`: static web UI served by the backend at `/studio/`
 - `browser-extension/`: optional local bridge for YouTube Music tab control/state
 - `docs/protocol.md`: device/backend protocol
@@ -20,7 +13,7 @@ Pixel Pod is a local music-companion project (ESP32 device + desktop Studio + br
 - No accounts, no analytics, no cloud backend.
 - The backend stores state in memory only.
 - The UI stores no user data (no localStorage/cookies).
-- The browser extension stores only the local bridge URL in `chrome.storage.local`.
+- The browser extension stores only the local bridge URL and optional manual YouTube Music tab selection in `chrome.storage.local`.
 
 ## Run (easy)
 Requirements: Java 21.
@@ -31,11 +24,23 @@ Requirements: Java 21.
 ```
 - Studio opens at: `http://127.0.0.1:7123/studio/`
 
+## Run without Terminal (macOS)
+- Install once: `./scripts/install-macos-launchagent.sh`
+- Starts at login and restarts automatically.
+- Check status: `launchctl print gui/$(id -u)/com.pixelcompanion.studio`
+- Stop: `launchctl bootout gui/$(id -u)/com.pixelcompanion.studio`
+- Restart: `launchctl kickstart -k gui/$(id -u)/com.pixelcompanion.studio`
+- Uninstall: `./scripts/uninstall-macos-launchagent.sh`
+- Output: `~/Library/Logs/PixelCompanion/companion.out.log`
+- Errors: `~/Library/Logs/PixelCompanion/companion.err.log`
+
+`Start Pixel Pod.command` opens Studio without starting a second copy when the background service is installed.
+
 ## Config
 Environment variables:
 - `PIXELCOMPANION_PORT` (default `7123`)
 - `PIXELCOMPANION_BIND` (default `127.0.0.1`)
-- `PIXELCOMPANION_PROVIDER` (`simulated` or `youtube-music-bridge`, default `simulated`)
+- `PIXELCOMPANION_PROVIDER` (`simulated` or `youtube-music-bridge`; backend default `simulated`, bundled Mac scripts default `youtube-music-bridge`)
 
 ## YouTube Music bridge (end-user)
 1. Run companion with `PIXELCOMPANION_PROVIDER=youtube-music-bridge`.
