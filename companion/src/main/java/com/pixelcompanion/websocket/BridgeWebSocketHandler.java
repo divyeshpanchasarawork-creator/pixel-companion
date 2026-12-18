@@ -52,6 +52,7 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) {
         bridgeSessionRegistry.register(session);
         log.info("YouTube Music bridge connected");
+        publishBridgeStatus();
     }
 
     @Override
@@ -70,19 +71,11 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
                 if (tab.isObject()) {
                     bridgeSessionRegistry.setControlledTab(text(tab, "id", null), text(tab, "title", "YouTube Music"), tab.path("auto").asBoolean(true));
                 }
-                if ("youtube-music-bridge".equalsIgnoreCase(musicProviderRouter.providerName())) {
-                    for (String deviceId : pixelCompanionService.connectedDeviceIds()) {
-                        pixelCompanionService.publishStateForDevice(deviceId);
-                    }
-                }
+                publishBridgeStatus();
             }
             case "BRIDGE_ACK" -> {
                 bridgeSessionRegistry.recordAck(root.path("requestId").asText(null), root.path("ok").asBoolean(false), root.path("error").asText(null));
-                if ("youtube-music-bridge".equalsIgnoreCase(musicProviderRouter.providerName())) {
-                    for (String deviceId : pixelCompanionService.connectedDeviceIds()) {
-                        pixelCompanionService.publishStateForDevice(deviceId);
-                    }
-                }
+                publishBridgeStatus();
                 log.debug("Bridge ack: {}", root.path("requestId").asText());
             }
             case "BRIDGE_PING" -> {
@@ -100,6 +93,7 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         bridgeSessionRegistry.remove(session);
         log.info("YouTube Music bridge disconnected: {}", status);
+        publishBridgeStatus();
     }
 
     private PlaybackSnapshot toSnapshot(JsonNode payload) {
@@ -127,5 +121,12 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
 
     private int clamp(int volume) {
         return Math.max(0, Math.min(100, volume));
+    }
+
+    private void publishBridgeStatus() {
+        if (!"youtube-music-bridge".equalsIgnoreCase(musicProviderRouter.providerName())) return;
+        for (String deviceId : pixelCompanionService.connectedDeviceIds()) {
+            pixelCompanionService.publishStateForDevice(deviceId);
+        }
     }
 }
