@@ -4,7 +4,7 @@
   "version": "0.3.0",
   "description": "Connects YouTube Music to your Pixel Pod on the same Wi-Fi.",
   "author": "Divyesh Panchasara",
-  "permissions": ["storage", "tabs", "alarms"],
+  "permissions": ["storage", "tabs", "alarms", "scripting"],
   "host_permissions": [
     "https://music.youtube.com/*",
     "http://127.0.0.1/*",

@@ -18,6 +18,8 @@ let socket = null;
 let reconnectTimer = null;
 let reconnectDelay = 1000;
 let pingTimer = null;
+let connectPending = null;
+let connectGeneration = 0;
 
 function isAllowedBridgeUrl(value) {
   try {
@@ -46,6 +48,55 @@ async function saveUrl(value) {
   if (!isAllowedBridgeUrl(value)) throw new Error('Use ws://127.0.0.1:7123/ws/bridge/youtube-music, ws://pixelpod.local/ws/bridge/youtube-music, or a local IP');
   state.bridgeUrl = value;
   await chrome.storage.local.set({ [KEY]: value });
+}
+
+function companionHealthUrl(value) {
+  try {
+    const url = new URL(value);
+    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    url.pathname = '/api/v1/status';
+    url.search = '';
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function waitForCompanion(value = state.bridgeUrl) {
+  const url = companionHealthUrl(value);
+  if (!url) return false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2000);
+  try {
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function getTabState(tabId) {
+  if (!tabId) return null;
+  try {
+    const result = await chrome.tabs.sendMessage(tabId, { type: 'ytm:getState' });
+    return result && result.ok && result.state ? result.state : null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureContentScript(tab) {
+  if (!tab || !tab.id) return false;
+  if (await getTabState(tab.id)) return true;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    return Boolean(await getTabState(tab.id));
+  } catch {
+    return false;
+  }
 }
 
 async function getYouTubeTabs() {
@@ -170,6 +221,8 @@ function scheduleReconnect() {
 
 function closeSocket() {
   stopPing();
+  connectGeneration += 1;
+  connectPending = null;
   if (socket) {
     try { socket.onclose = null; socket.close(); } catch {}
   }
@@ -179,6 +232,7 @@ function closeSocket() {
 async function sendCommandToTab(action) {
   const tab = await pickControlledTab();
   if (!tab || !tab.id) throw new Error('Open YouTube Music and play a song');
+  if (!(await ensureContentScript(tab))) throw new Error('Could not control the YouTube Music tab. Refresh the tab and try again.');
   try {
     const result = await chrome.tabs.sendMessage(tab.id, { type: 'ytm:command', action });
     return Boolean(result && result.ok);
@@ -193,88 +247,106 @@ async function requestStateFromTab(force) {
     wsSend({ type: 'BRIDGE_STATE', payload: null, force: Boolean(force), controlledTab: null, reason: 'no-tab' });
     return;
   }
-  try {
-    const result = await chrome.tabs.sendMessage(tab.id, { type: 'ytm:getState' });
-    if (result && result.ok && result.state) {
-      state.nowPlaying = { title: result.state.title, artist: result.state.artist, playbackState: result.state.playbackState };
-      wsSend({ type: 'BRIDGE_STATE', payload: result.state, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId } });
-      return;
-    }
-  } catch {}
+  const result = await getTabState(tab.id);
+  if (result) {
+    state.nowPlaying = { title: result.title, artist: result.artist, playbackState: result.playbackState };
+    wsSend({ type: 'BRIDGE_STATE', payload: result, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId } });
+    return;
+  }
   wsSend({ type: 'BRIDGE_STATE', payload: null, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state' });
 }
 
-function connect() {
+async function connect() {
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  try {
-    socket = new WebSocket(state.bridgeUrl);
-  } catch (e) {
-    state.companionConnected = false;
-    state.lastError = 'Invalid Pixel Pod address';
-    updateBadge();
-    scheduleReconnect();
-    return;
-  }
-  socket.onopen = async () => {
-    state.companionConnected = true;
-    state.lastError = '';
-    reconnectDelay = 1000;
-    wsSend({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.3.0' });
-    startPing();
-    await refreshYouTubeTab();
-    await updateBadge();
-    await requestStateFromTab(true);
-  };
-  socket.onmessage = async (event) => {
+  if (connectPending) return connectPending;
+
+  const generation = connectGeneration;
+  const pending = (async () => {
+    if (!(await waitForCompanion())) {
+      if (generation !== connectGeneration) return;
+      state.companionConnected = false;
+      state.lastError = 'Waiting for Pixel Pod';
+      updateBadge();
+      scheduleReconnect();
+      return;
+    }
+    if (generation !== connectGeneration) return;
     try {
-      const message = JSON.parse(event.data);
-      if (message.type === 'BRIDGE_COMMAND') {
-        let ok = false;
-        let err = '';
-        let observed = null;
-        let before = null;
-        try {
-          const tab = await pickControlledTab();
-          if (tab && tab.id) {
-            try { const b = await chrome.tabs.sendMessage(tab.id, { type: 'ytm:getState' }); if (b && b.ok) before = b.state; } catch {}
+      socket = new WebSocket(state.bridgeUrl);
+    } catch (e) {
+      state.companionConnected = false;
+      state.lastError = 'Invalid Pixel Pod address';
+      updateBadge();
+      scheduleReconnect();
+      return;
+    }
+    const currentSocket = socket;
+    currentSocket.onopen = async () => {
+      if (generation !== connectGeneration || socket !== currentSocket) return;
+      state.companionConnected = true;
+      state.lastError = '';
+      reconnectDelay = 1000;
+      wsSend({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.3.0' });
+      startPing();
+      await refreshYouTubeTab();
+      await updateBadge();
+      await requestStateFromTab(true);
+    };
+    currentSocket.onmessage = async (event) => {
+      try {
+        const message = JSON.parse(event.data);
+        if (message.type === 'BRIDGE_COMMAND') {
+          let ok = false;
+          let err = '';
+          let observed = null;
+          let before = null;
+          try {
+            const tab = await pickControlledTab();
+            if (tab && tab.id) before = await getTabState(tab.id);
+            ok = await sendCommandToTab(message.action);
+            await new Promise((r) => setTimeout(r, 350));
+            const tab2 = await pickControlledTab();
+            if (tab2 && tab2.id) observed = await getTabState(tab2.id);
+            if (observed) {
+              state.nowPlaying = { title: observed.title, artist: observed.artist, playbackState: observed.playbackState };
+              wsSend({ type: 'BRIDGE_STATE', payload: observed, force: true, controlledTab: tab2 ? { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId } : undefined });
+              ok = verifyCommandResult(message.action, before, observed, ok);
+            } else {
+              if (tab2) wsSend({ type: 'BRIDGE_STATE', payload: null, force: true, controlledTab: { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state-after-command' });
+            }
+          } catch (e) {
+            err = e && e.message ? e.message : 'Command failed';
+            ok = false;
           }
-          ok = await sendCommandToTab(message.action);
-          await new Promise((r) => setTimeout(r, 350));
-          const tab2 = await pickControlledTab();
-          if (tab2 && tab2.id) {
-            try { const o = await chrome.tabs.sendMessage(tab2.id, { type: 'ytm:getState' }); if (o && o.ok) observed = o.state; } catch {}
-          }
-          if (observed) {
-            state.nowPlaying = { title: observed.title, artist: observed.artist, playbackState: observed.playbackState };
-            wsSend({ type: 'BRIDGE_STATE', payload: observed, force: true, controlledTab: tab2 ? { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId } : undefined });
-            ok = verifyCommandResult(message.action, before, observed, ok);
-          } else {
-            if (tab2) wsSend({ type: 'BRIDGE_STATE', payload: null, force: true, controlledTab: { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state-after-command' });
-          }
-        } catch (e) {
-          err = e && e.message ? e.message : 'Command failed';
-          ok = false;
+          wsSend({ type: 'BRIDGE_ACK', requestId: message.requestId, action: message.action, ok, error: err || undefined, observedState: observed || undefined });
+        } else if (message.type === 'BRIDGE_PING') {
+          wsSend({ type: 'BRIDGE_PONG', ts: Date.now() });
+        } else if (message.type === 'BRIDGE_PONG') {
+          // keepalive ack
         }
-        wsSend({ type: 'BRIDGE_ACK', requestId: message.requestId, action: message.action, ok, error: err || undefined, observedState: observed || undefined });
-      } else if (message.type === 'BRIDGE_PING') {
-        wsSend({ type: 'BRIDGE_PONG', ts: Date.now() });
-      } else if (message.type === 'BRIDGE_PONG') {
-        // keepalive ack
-      }
-    } catch (_) {}
-  };
-  socket.onclose = async () => {
-    stopPing();
-    state.companionConnected = false;
-    state.lastError = 'Disconnected';
-    state.nowPlaying = null;
-    await updateBadge();
-    scheduleReconnect();
-  };
-  socket.onerror = async () => {
-    state.lastError = 'Connection error';
-    try { socket.close(); } catch {}
-  };
+      } catch (_) {}
+    };
+    currentSocket.onclose = async () => {
+      if (socket !== currentSocket) return;
+      stopPing();
+      state.companionConnected = false;
+      state.lastError = 'Disconnected';
+      state.nowPlaying = null;
+      await updateBadge();
+      scheduleReconnect();
+    };
+    currentSocket.onerror = async () => {
+      if (socket !== currentSocket) return;
+      state.lastError = 'Connection error';
+      try { currentSocket.close(); } catch {}
+    };
+  })();
+  connectPending = pending;
+  try {
+    await pending;
+  } finally {
+    if (connectPending === pending) connectPending = null;
+  }
 }
 
 async function ensureConnected() {
