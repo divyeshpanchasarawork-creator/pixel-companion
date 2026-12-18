@@ -56,6 +56,22 @@ function syncTrackMarquee() {
   setTimeout(apply, 500);
 }
 
+let marqueeMeasureFrame = 0;
+let marqueeMeasureTimer = 0;
+
+function scheduleMarqueeRemeasure() {
+  if (marqueeMeasureFrame) cancelAnimationFrame(marqueeMeasureFrame);
+  if (marqueeMeasureTimer) clearTimeout(marqueeMeasureTimer);
+  marqueeMeasureFrame = requestAnimationFrame(() => {
+    marqueeMeasureFrame = 0;
+    syncTrackMarquee();
+    marqueeMeasureTimer = setTimeout(() => {
+      marqueeMeasureTimer = 0;
+      syncTrackMarquee();
+    }, 160);
+  });
+}
+
 function deviceSignature(state) {
   const np = state.nowPlaying || {};
   const song = np.song || {};
@@ -251,21 +267,18 @@ pod.connect().catch((err) => {
   store.dispatch({ type: 'server/status', status: 'disconnected' });
 });
 
-window.addEventListener('resize', () => {
-  // Re-measure marquee when layout width changes.
-  syncTrackMarquee();
-});
+window.addEventListener('resize', scheduleMarqueeRemeasure);
+window.addEventListener('orientationchange', scheduleMarqueeRemeasure);
 
 if ('ResizeObserver' in window) {
   const ro = new ResizeObserver(() => {
-    // re-measure when width changes (e.g. responsive layout)
-    if (deviceRoot.querySelector('[data-testid="song-title"]')) syncTrackMarquee();
+    if (deviceRoot.querySelector('[data-testid="song-title"]')) scheduleMarqueeRemeasure();
   });
   ro.observe(deviceRoot);
 }
 
 if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => syncTrackMarquee()).catch(() => {});
+  document.fonts.ready.then(scheduleMarqueeRemeasure).catch(() => {});
 }
 
 window.pixelCompanionStudio = { store, device: pod, Actions };
