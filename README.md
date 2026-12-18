@@ -15,40 +15,33 @@ Pixel Pod is a local music-companion project (ESP32 device + desktop Studio + br
 - The UI stores no user data (no localStorage/cookies).
 - The browser extension stores only the local bridge URL and optional manual YouTube Music tab selection in `chrome.storage.local`.
 
-## Run (easy)
+## Run (Mac testing)
 Requirements: Java 21.
 
-- Double-click `Start Pixel Pod.command` (macOS), or run:
+- Double-click `Start Pixel Pod.command` (macOS).
+- It runs the local companion in the foreground with the YouTube Music bridge provider.
+- Studio opens automatically at: `http://127.0.0.1:7123/studio/`
+- Press `Ctrl+C` in Terminal to stop it.
+
+No install, background service, or LaunchAgent is needed. To run manually with the simulated provider:
+
 ```bash
 ./mvnw -pl companion spring-boot:run
 ```
-- Studio opens at: `http://127.0.0.1:7123/studio/`
-
-## Run without Terminal (macOS)
-- Install once: `./scripts/install-macos-launchagent.sh`
-- Starts at login and restarts automatically.
-- Check status: `launchctl print gui/$(id -u)/com.pixelcompanion.studio`
-- Stop: `launchctl bootout gui/$(id -u)/com.pixelcompanion.studio`
-- Restart: `launchctl kickstart -k gui/$(id -u)/com.pixelcompanion.studio`
-- Uninstall: `./scripts/uninstall-macos-launchagent.sh`
-- Output: `~/Library/Logs/PixelCompanion/companion.out.log`
-- Errors: `~/Library/Logs/PixelCompanion/companion.err.log`
-
-`Start Pixel Pod.command` opens Studio without starting a second copy when the background service is installed.
 
 ## Config
 Environment variables:
 - `PIXELCOMPANION_PORT` (default `7123`)
 - `PIXELCOMPANION_BIND` (default `127.0.0.1`)
-- `PIXELCOMPANION_PROVIDER` (`simulated` or `youtube-music-bridge`; backend default `simulated`, bundled Mac scripts default `youtube-music-bridge`)
+- `PIXELCOMPANION_PROVIDER` (`simulated` or `youtube-music-bridge`; backend default `simulated`, `Start Pixel Pod.command` defaults to `youtube-music-bridge`)
 
-## YouTube Music bridge (end-user)
-1. Run companion with `PIXELCOMPANION_PROVIDER=youtube-music-bridge`.
+## YouTube Music bridge
+1. Double-click `Start Pixel Pod.command`, or run with `PIXELCOMPANION_PROVIDER=youtube-music-bridge`.
 2. Open `chrome://extensions`, enable Developer mode, click **Load unpacked**, select `browser-extension/`.
-3. Open Studio: `http://127.0.0.1:7123/studio/`.
+3. Studio opens at `http://127.0.0.1:7123/studio/`.
 4. Open `https://music.youtube.com` and play a track.
 
-The extension stores only the local bridge URL on this device (`chrome.storage.local`) and connects only to local `ws://127.0.0.1:7123/ws/bridge/youtube-music`.
+The extension stores only the local bridge URL and optional manual YouTube Music tab selection in `chrome.storage.local`, and connects only to approved local bridge URLs.
 
 ## Hardware / ESP32
 See `docs/hardware-plan.md` for ESP32 + display + button/encoder plan and LAN deployment steps.
