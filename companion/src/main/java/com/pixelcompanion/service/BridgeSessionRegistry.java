@@ -36,6 +36,10 @@ public class BridgeSessionRegistry {
     public void register(WebSocketSession webSocketSession) {
         WebSocketSession previous = session.getAndSet(webSocketSession);
         lastSeen.set(Instant.now());
+        pendingCommands.clear();
+        pendingCommandAt.clear();
+        lastAck.set(null);
+        controlledTab.set(null);
         if (previous != null && previous.isOpen() && previous != webSocketSession) {
             try {
                 previous.close();
@@ -107,9 +111,12 @@ public class BridgeSessionRegistry {
                     "action", action.name()
             );
             synchronized (current) {
+                if (!current.isOpen()) {
+                    throw new IllegalStateException("Bridge session closed");
+                }
                 current.sendMessage(new TextMessage(objectMapper.writeValueAsString(message)));
             }
-        } catch (IOException e) {
+        } catch (IOException | IllegalStateException e) {
             pendingCommands.remove(requestId);
             pendingCommandAt.remove(requestId);
             remove(current);

@@ -65,11 +65,16 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
                 log.info("Bridge hello: {}", root.path("userAgent").asText(""));
             }
             case "BRIDGE_STATE" -> {
-                PlaybackSnapshot snapshot = toSnapshot(root.path("payload"));
-                bridgeMusicProvider.updateFromBridge(snapshot);
+                JsonNode payload = root.path("payload");
+                if (payload != null && payload.isObject() && !payload.isEmpty()) {
+                    PlaybackSnapshot snapshot = toSnapshot(payload);
+                    bridgeMusicProvider.updateFromBridge(snapshot);
+                }
                 JsonNode tab = root.path("controlledTab");
                 if (tab.isObject()) {
                     bridgeSessionRegistry.setControlledTab(text(tab, "id", null), text(tab, "title", "YouTube Music"), tab.path("auto").asBoolean(true));
+                } else if (tab.isNull()) {
+                    bridgeSessionRegistry.setControlledTab(null, null, true);
                 }
                 publishBridgeStatus();
             }

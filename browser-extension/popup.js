@@ -26,8 +26,10 @@ async function refresh() {
   const tabs = Array.isArray(state.youtubeTabs) ? state.youtubeTabs : [];
   if (tabs.length > 1) {
     tabPicker.style.display = 'block';
-    tabSelect.innerHTML = `<option value="">Auto (recommended)</option>` + tabs.map((t) => {
-      const selected = state.controlledTabId === t.id ? ' selected' : '';
+    const activeId = state.controlledTabId || state.controlledAutoTabId || null;
+    const autoSelected = activeId && !state.controlledTabId ? ' selected' : '';
+    tabSelect.innerHTML = `<option value=""${autoSelected}>Auto${activeId && !state.controlledTabId ? ` (${state.controlledTabTitle || 'recommended'})` : ' (recommended)'}</option>` + tabs.map((t) => {
+      const selected = state.controlledTabId && state.controlledTabId === t.id ? ' selected' : '';
       const flags = [t.audible ? 'playing' : '', t.active ? 'active' : ''].filter(Boolean).join(', ');
       const label = t.title + (flags ? ` (${flags})` : '');
       return `<option value="${t.id}"${selected}>${label.replace(/</g,'&lt;')}</option>`;

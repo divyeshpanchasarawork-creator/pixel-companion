@@ -29,3 +29,4 @@ launchctl enable "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
 launchctl kickstart -k "gui/$(id -u)/$LABEL"
 echo "Installed and started $LABEL"
 echo "Studio: http://127.0.0.1:7123/studio/"
+echo "Logs: $LOGDIR/companion.out.log"

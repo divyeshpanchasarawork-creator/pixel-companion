@@ -13,10 +13,13 @@ This file exists as the stable path for protocol contracts.
 ## Bridge messages (extension <-> active runtime)
 
 - `BRIDGE_HELLO` `{type, userAgent, source, version}`
-- `BRIDGE_STATE` `{type, payload:{id,title,artist,album,artworkUrl,durationSeconds,positionSeconds,volume,playbackState}, controlledTab?:{id,title,auto}}`
+- `BRIDGE_STATE` `{type, payload?:PlaybackSnapshot|null, force?:boolean, controlledTab?:{id,title,auto}|null, reason?:string}`
 - `BRIDGE_COMMAND` `{type, requestId, action}` where action is `PLAY|PAUSE|TOGGLE_PLAY|NEXT|PREVIOUS|VOLUME_UP|VOLUME_DOWN`
 - `BRIDGE_ACK` `{type, requestId, action, ok, error?, observedState?}`
+- `BRIDGE_PING` `{type, ts?}` / `BRIDGE_PONG` `{type, ts?}`: keepalive pair; either side may initiate.
+
+`BRIDGE_STATE` with a null/missing payload updates controlled-tab ownership only; it must not overwrite the last playback snapshot. When multiple YouTube Music tabs are open, the extension sends state only for the active controlled tab: manual selection persists, otherwise auto selection is sticky until that tab closes or the user chooses Auto again.
 
 Runtime status API may also expose `controlledTab` and `lastCommandAck` for Studio/debugging.
 
-Planned next: pairing token, heartbeat timeout, reconnect/resync semantics, explicit runtime mode field.
+Planned next: pairing token, explicit runtime mode field, ESP32 provisioning/hardware flow.

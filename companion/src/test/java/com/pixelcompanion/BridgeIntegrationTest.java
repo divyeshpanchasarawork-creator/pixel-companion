@@ -44,6 +44,34 @@ class BridgeIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
+    void controlledTabOnlyStateDoesNotOverwritePlaybackSnapshot() throws Exception {
+        WebSocketSession bridge = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
+        }, "ws://localhost:" + port + "/ws/bridge/youtube-music").get(5, TimeUnit.SECONDS);
+
+        Map<String, Object> state = Map.of(
+                "type", "BRIDGE_STATE",
+                "payload", Map.of(
+                        "id", "yt-tab-test",
+                        "title", "Tab Ownership Test",
+                        "artist", "YT Artist",
+                        "playbackState", "PLAYING"
+                )
+        );
+        bridge.sendMessage(new TextMessage(objectMapper.writeValueAsString(state)));
+        awaitNowPlaying("Tab Ownership Test");
+
+        bridge.sendMessage(new TextMessage("""
+                {"type":"BRIDGE_STATE","payload":null,"controlledTab":{"id":"4242","title":"Second Tab","auto":false},"reason":"no-state"}
+                """));
+
+        ResponseEntity<PlaybackSnapshot> response = rest.getForEntity("/api/v1/now-playing", PlaybackSnapshot.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("Tab Ownership Test", response.getBody().song().title());
+
+        bridge.close();
+    }
+
+    @Test
     void bridgeStateUpdatesNowPlayingAndCommandsAreForwarded() throws Exception {
         LinkedBlockingQueue<String> bridgeMessages = new LinkedBlockingQueue<>();
         WebSocketSession bridge = new StandardWebSocketClient().execute(new TextWebSocketHandler() {

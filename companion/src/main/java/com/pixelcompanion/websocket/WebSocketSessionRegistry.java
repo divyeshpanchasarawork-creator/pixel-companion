@@ -68,14 +68,26 @@ public class WebSocketSessionRegistry {
     }
 
     private void send(WebSocketSession session, ProtocolEnvelope envelope) {
+        if (session == null) {
+            return;
+        }
         if (!session.isOpen()) {
+            remove(session);
             return;
         }
         synchronized (session) {
+            if (!session.isOpen()) {
+                remove(session);
+                return;
+            }
             try {
                 session.sendMessage(new TextMessage(objectMapper.writeValueAsString(envelope)));
-            } catch (IOException exception) {
+            } catch (IOException | IllegalStateException exception) {
                 remove(session);
+                try {
+                    if (session.isOpen()) session.close();
+                } catch (Exception ignored) {
+                }
             }
         }
     }

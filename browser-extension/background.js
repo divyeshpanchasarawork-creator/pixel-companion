@@ -9,6 +9,7 @@ const state = {
   lastError: '',
   nowPlaying: null,
   controlledTabId: null,
+  controlledAutoTabId: null,
   controlledTabTitle: '',
   youtubeTabs: []
 };
@@ -59,31 +60,48 @@ function tabLabel(tab) {
 
 async function pickControlledTab() {
   const tabs = await getYouTubeTabs();
-  state.youtubeTabs = tabs.map((t) => ({ id: t.id, title: tabLabel(t), audible: Boolean(t.audible), active: Boolean(t.active) }));
+  state.youtubeTabs = tabs.map((t) => ({ id: t.id, title: tabLabel(t), audible: Boolean(t.audible), active: Boolean(t.active), url: t.url || '' }));
   state.youtubeTab = tabs.length > 0;
 
   if (state.controlledTabId) {
     const selected = tabs.find((t) => t.id === state.controlledTabId);
     if (selected) {
       state.controlledTabTitle = tabLabel(selected);
+      state.controlledAutoTabId = null;
       return selected;
     }
     state.controlledTabId = null;
     await chrome.storage.local.remove(TAB_KEY);
   }
 
+  if (state.controlledAutoTabId) {
+    const sticky = tabs.find((t) => t.id === state.controlledAutoTabId);
+    if (sticky) {
+      state.controlledTabTitle = tabLabel(sticky);
+      return sticky;
+    }
+    state.controlledAutoTabId = null;
+  }
+
   const audible = tabs.find((t) => t.audible);
   const active = tabs.find((t) => t.active);
   const chosen = audible || active || tabs[0] || null;
+  state.controlledAutoTabId = chosen ? chosen.id : null;
   state.controlledTabTitle = chosen ? tabLabel(chosen) : '';
   return chosen;
 }
 
+function effectiveControlledTabId() {
+  return state.controlledTabId || state.controlledAutoTabId || null;
+}
+
 async function setControlledTab(tabId) {
   state.controlledTabId = typeof tabId === 'number' ? tabId : null;
+  state.controlledAutoTabId = null;
   if (state.controlledTabId) await chrome.storage.local.set({ [TAB_KEY]: state.controlledTabId });
   else await chrome.storage.local.remove(TAB_KEY);
   await refreshYouTubeTab();
+  await requestStateFromTab(true);
 }
 
 async function refreshYouTubeTab() {
@@ -161,20 +179,29 @@ function closeSocket() {
 async function sendCommandToTab(action) {
   const tab = await pickControlledTab();
   if (!tab || !tab.id) throw new Error('Open YouTube Music and play a song');
-  const result = await chrome.tabs.sendMessage(tab.id, { type: 'ytm:command', action });
-  return Boolean(result && result.ok);
+  try {
+    const result = await chrome.tabs.sendMessage(tab.id, { type: 'ytm:command', action });
+    return Boolean(result && result.ok);
+  } catch (e) {
+    throw new Error('Could not control the YouTube Music tab. Refresh the tab and try again.');
+  }
 }
 
 async function requestStateFromTab(force) {
   const tab = await pickControlledTab();
-  if (!tab || !tab.id) return;
+  if (!tab || !tab.id) {
+    wsSend({ type: 'BRIDGE_STATE', payload: null, force: Boolean(force), controlledTab: null, reason: 'no-tab' });
+    return;
+  }
   try {
     const result = await chrome.tabs.sendMessage(tab.id, { type: 'ytm:getState' });
     if (result && result.ok && result.state) {
       state.nowPlaying = { title: result.state.title, artist: result.state.artist, playbackState: result.state.playbackState };
-      wsSend({ type: 'BRIDGE_STATE', payload: result.state, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle } });
+      wsSend({ type: 'BRIDGE_STATE', payload: result.state, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId } });
+      return;
     }
   } catch {}
+  wsSend({ type: 'BRIDGE_STATE', payload: null, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state' });
 }
 
 function connect() {
@@ -194,6 +221,7 @@ function connect() {
     reconnectDelay = 1000;
     wsSend({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.3.0' });
     startPing();
+    await refreshYouTubeTab();
     await updateBadge();
     await requestStateFromTab(true);
   };
@@ -220,6 +248,8 @@ function connect() {
             state.nowPlaying = { title: observed.title, artist: observed.artist, playbackState: observed.playbackState };
             wsSend({ type: 'BRIDGE_STATE', payload: observed, force: true, controlledTab: tab2 ? { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId } : undefined });
             ok = verifyCommandResult(message.action, before, observed, ok);
+          } else {
+            if (tab2) wsSend({ type: 'BRIDGE_STATE', payload: null, force: true, controlledTab: { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state-after-command' });
           }
         } catch (e) {
           err = e && e.message ? e.message : 'Command failed';
@@ -237,6 +267,7 @@ function connect() {
     stopPing();
     state.companionConnected = false;
     state.lastError = 'Disconnected';
+    state.nowPlaying = null;
     await updateBadge();
     scheduleReconnect();
   };
@@ -271,23 +302,45 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   }
   if (changes[TAB_KEY]) {
     state.controlledTabId = typeof changes[TAB_KEY].newValue === 'number' ? changes[TAB_KEY].newValue : null;
-    refreshYouTubeTab();
+    state.controlledAutoTabId = null;
+    refreshYouTubeTab().then(() => requestStateFromTab(true));
   }
 });
 
 chrome.tabs.onCreated.addListener(refreshYouTubeTab);
-chrome.tabs.onRemoved.addListener(refreshYouTubeTab);
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  if (tabId === state.controlledTabId) { state.controlledTabId = null; await chrome.storage.local.remove(TAB_KEY); }
+  if (tabId === state.controlledAutoTabId) { state.controlledAutoTabId = null; }
+  await refreshYouTubeTab();
+});
 chrome.tabs.onActivated.addListener(refreshYouTubeTab);
 chrome.tabs.onUpdated.addListener((_id, changeInfo) => {
   if (changeInfo.status === 'complete' || changeInfo.url || changeInfo.audible !== undefined || changeInfo.title) refreshYouTubeTab();
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     if (!message || !message.type) return { ok: false };
     if (message.type === 'bridge:state') {
+      const senderTabId = sender && sender.tab ? sender.tab.id : null;
+      const controlledId = effectiveControlledTabId();
+      if (typeof senderTabId === 'number') {
+        if (!controlledId) {
+          state.controlledAutoTabId = senderTabId;
+          state.controlledTabTitle = tabLabel(sender.tab);
+        } else if (senderTabId !== controlledId) {
+          return { ok: true, ignored: true };
+        } else if (!state.controlledTabTitle) {
+          state.controlledTabTitle = tabLabel(sender.tab);
+        }
+      }
       if (message.nowPlaying) state.nowPlaying = message.nowPlaying;
-      wsSend({ type: 'BRIDGE_STATE', payload: message.payload, controlledTab: state.controlledTabTitle ? { id: state.controlledTabId, title: state.controlledTabTitle, auto: !state.controlledTabId } : undefined });
+      const tabId = effectiveControlledTabId();
+      wsSend({
+        type: 'BRIDGE_STATE',
+        payload: message.payload,
+        controlledTab: tabId ? { id: tabId, title: state.controlledTabTitle || (sender?.tab ? tabLabel(sender.tab) : 'YouTube Music'), auto: !state.controlledTabId } : undefined
+      });
       return { ok: true };
     }
     if (message.type === 'popup:getState') {
@@ -342,6 +395,6 @@ setInterval(async () => {
   await ensureConnected();
   await refreshYouTubeTab();
   if (state.companionConnected) await requestStateFromTab(false);
-}, 2000);
+}, 5000);
 
 loadSettings().then(() => { connect(); refreshYouTubeTab(); });
