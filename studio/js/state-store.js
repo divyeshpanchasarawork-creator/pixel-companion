@@ -6,6 +6,7 @@ export const initialState = Object.freeze({
   wsConnection: 'disconnected',
   networkAvailable: true,
   lastCommand: 'None',
+  lastCommandAction: null,
   lastCommandAt: null,
   nowPlaying: {
     song: null,
@@ -87,6 +88,7 @@ export function reducer(state, action) {
       return {
         ...state,
         lastCommand: formatActionLabel(action.action) || action.action || 'None',
+        lastCommandAction: action.action || null,
         lastCommandAt: action.at || new Date().toISOString()
       };
     }

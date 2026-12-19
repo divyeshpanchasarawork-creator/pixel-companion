@@ -38,6 +38,8 @@
       <p>Connects the YouTube Music tab to your Pixel Pod on the same Wi-Fi. Default is product mode; use Mac test mode only when running the local Java companion.</p>
       <label for="bridgeUrl">Local bridge URL</label>
       <input id="bridgeUrl" type="text" spellcheck="false" placeholder="ws://pixelpod.local/ws/bridge/youtube-music">
+      <label for="pairingToken" style="margin-top:14px">Pixel Pod pairing token</label>
+      <input id="pairingToken" type="text" spellcheck="false" autocomplete="off" placeholder="Shown on Pixel Pod setup page or OLED">
       <div class="row">
         <button id="save" class="primary" type="button">Save</button>
         <button id="test" type="button">Test connection</button>
@@ -50,7 +52,7 @@
         <a href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
       </div>
       <div class="note">
-        Privacy: stores only the local Pixel Pod address on this device. No Google account, no YouTube credentials, no analytics.
+        Stores only the local Pixel Pod address and pairing token on this device. No Google account, no YouTube credentials, no analytics.
         <br><br>Pixel Companion Bridge by Divyesh Panchasara.
       </div>
     </div>

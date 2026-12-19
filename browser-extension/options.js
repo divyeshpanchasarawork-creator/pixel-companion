@@ -3,6 +3,11 @@ const MAC_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
 const DEFAULT_URL = POD_URL;
 const statusEl = document.getElementById('status');
 const input = document.getElementById('bridgeUrl');
+const tokenInput = document.getElementById('pairingToken');
+
+function isAllowedPairingToken(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{4,32}$/.test(value.trim());
+}
 
 function isAllowedBridgeUrl(value) {
   try {
@@ -27,6 +32,7 @@ function show(message, isError) {
 
 chrome.runtime.sendMessage({ type: 'options:getUrl' }, (res) => {
   input.value = (res && res.url) || DEFAULT_URL;
+  if (tokenInput && res) tokenInput.value = res.pairingToken || '';
 });
 
 document.getElementById('save').addEventListener('click', () => {
@@ -35,9 +41,20 @@ document.getElementById('save').addEventListener('click', () => {
     show('Use a local URL like ws://pixelpod.local/ws/bridge/youtube-music or ws://127.0.0.1:7123/ws/bridge/youtube-music (Mac test mode).', true);
     return;
   }
+  const token = tokenInput ? tokenInput.value.trim() : '';
+  if (token && !isAllowedPairingToken(token)) {
+    show('Use a 4-32 character pairing token from Pixel Pod, or leave it blank for Mac test mode.', true);
+    return;
+  }
   chrome.runtime.sendMessage({ type: 'options:saveUrl', url: value }, (res) => {
-    if (res && res.ok) show('Saved. The extension will connect now.', false);
-    else show((res && res.error) || 'Could not save.', true);
+    if (!res || !res.ok) {
+      show((res && res.error) || 'Could not save.', true);
+      return;
+    }
+    chrome.runtime.sendMessage({ type: 'options:saveToken', pairingToken: token }, (tokenRes) => {
+      if (tokenRes && tokenRes.ok) show('Saved. The extension will connect now.', false);
+      else show((tokenRes && tokenRes.error) || 'Could not save pairing token.', true);
+    });
   });
 });
 
@@ -50,7 +67,7 @@ document.getElementById('reset').addEventListener('click', () => {
 });
 
 document.getElementById('usePod')?.addEventListener('click', () => {
-  input.value = POD_URL;
+  input.value = MAC_URL;
   chrome.runtime.sendMessage({ type: 'options:saveUrl', url: MAC_URL }, (res) => {
     if (res && res.ok) show('Set to Mac test mode (localhost).', false);
     else show((res && res.error) || 'Could not save.', true);

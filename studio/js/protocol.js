@@ -39,6 +39,7 @@ export const MessageTypes = Object.freeze({
   STATE_UPDATE: 'STATE_UPDATE',
   DEVICE_STATE: 'DEVICE_STATE',
   NOW_PLAYING_UPDATE: 'NOW_PLAYING_UPDATE',
+  COMMAND_ACK: 'COMMAND_ACK',
   ERROR: 'ERROR'
 });
 
@@ -185,6 +186,7 @@ export function isServerMessageType(type) {
     MessageTypes.STATE_UPDATE,
     MessageTypes.DEVICE_STATE,
     MessageTypes.NOW_PLAYING_UPDATE,
+    MessageTypes.COMMAND_ACK,
     MessageTypes.ERROR
   ].includes(type);
 }

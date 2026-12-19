@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cassette pastel retro album art">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#efe3ef"/>
+      <stop offset="100%" stop-color="#e2d8c8"/>
+    </linearGradient>
+    <linearGradient id="label" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f6d9cf"/>
+      <stop offset="50%" stop-color="#f3e8c9"/>
+      <stop offset="100%" stop-color="#d9e7ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="url(#bg)"/>
+  <g transform="translate(66 150)">
+    <rect x="0" y="0" width="380" height="240" rx="28" fill="#f8f3ee" stroke="#d8cfcf" stroke-width="6"/>
+    <rect x="18" y="18" width="344" height="150" rx="18" fill="url(#label)" stroke="#e8ddd6" stroke-width="4"/>
+    <rect x="84" y="52" width="212" height="72" rx="16" fill="#fdf8f4" stroke="#d9cec9" stroke-width="4"/>
+    <circle cx="132" cy="88" r="26" fill="#efe7e2" stroke="#cfc2c0" stroke-width="5"/>
+    <circle cx="248" cy="88" r="26" fill="#efe7e2" stroke="#cfc2c0" stroke-width="5"/>
+    <circle cx="132" cy="88" r="8" fill="#c9b8b8"/>
+    <circle cx="248" cy="88" r="8" fill="#c9b8b8"/>
+    <g stroke="#c9b8b8" stroke-width="3" stroke-linecap="round">
+      <path d="M132 66v10M132 100v10M110 88h10M144 88h10"/>
+      <path d="M248 66v10M248 100v10M226 88h10M260 88h10"/>
+    </g>
+    <rect x="156" y="72" width="68" height="32" rx="8" fill="#dce7ea" opacity="0.8"/>
+    <path d="M120 196h140l26 44H94z" fill="#eadfda" stroke="#d8ccc9" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="150" cy="218" r="8" fill="#cdbfbe"/>
+    <circle cx="230" cy="218" r="8" fill="#cdbfbe"/>
+    <circle cx="52" cy="212" r="10" fill="#d4c8c8"/>
+    <circle cx="328" cy="212" r="10" fill="#d4c8c8"/>
+    <g fill="#8d7f91" opacity="0.45">
+      <rect x="36" y="34" width="70" height="6" rx="3"/>
+      <rect x="36" y="48" width="46" height="6" rx="3"/>
+    </g>
+  </g>
+  <g fill="#fff8f3" opacity="0.7">
+    <circle cx="92" cy="90" r="18"/><circle cx="430" cy="410" r="22"/>
+  </g>
+  <rect x="44" y="44" width="424" height="424" rx="56" fill="none" stroke="#fff7f5" stroke-width="4" opacity="0.7"/>
+</svg>

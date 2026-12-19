@@ -120,7 +120,8 @@ function render() {
   }
   const overall = document.getElementById('overall-pill');
   if (overall) {
-    const bridgeOk = state.provider !== 'youtube-music-bridge' || state.bridgeConnected;
+    const bridgeRequired = state.provider === 'youtube-music-bridge' || state.provider === 'esp32-bridge';
+    const bridgeOk = !bridgeRequired || state.bridgeConnected;
     const ready = state.serverConnection === 'connected' && bridgeOk;
     overall.className = `status-indicator ${ready ? 'good' : (state.serverConnection === 'connected' ? 'warn' : 'bad')}`;
     overall.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="status-indicator-text">${ready ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not connected')}</span>`;
@@ -232,6 +233,7 @@ function handlePodEvent(event) {
       break;
     case 'commandAck':
       store.dispatch({ type: 'server/status', status: 'connected' });
+      if (payload) store.dispatch({ type: 'commandAck/set', ack: payload });
       break;
     default:
       break;

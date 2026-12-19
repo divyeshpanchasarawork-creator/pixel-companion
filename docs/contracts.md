@@ -43,7 +43,7 @@ Transport: WebSocket `ws://pixelpod.local/ws/bridge/youtube-music` (or configure
 ### ESP32 -> extension
 
 ```json
-{ "protocolVersion": 1, "type": "BRIDGE_WELCOME", "runtimeId": "pixelpod-...", "fwVersion": "0.1.0", "accepted": true, "authRequired": false }
+{ "protocolVersion": 1, "type": "BRIDGE_WELCOME", "runtimeId": "pixelpod-...", "fwVersion": "0.2.0", "accepted": true, "authRequired": true }
 ```
 
 ```json
@@ -85,12 +85,22 @@ Status shape (minimum):
 {
   "protocolVersion": 1,
   "serverTime": "...",
-  "runtime": { "mode": "esp32-product", "runtimeId": "pixelpod-...", "fwVersion": "0.1.0" },
+  "provider": "esp32-bridge",
+  "bridgeConnected": true,
+  "deviceId": "pixelpod-...",
+  "connectedDevices": 1,
+  "runtime": { "mode": "esp32-product", "runtimeId": "pixelpod-...", "fwVersion": "0.2.0", "pairingRequired": true },
   "bridge": { "connected": true, "provider": "youtube-music", "lastSeenAt": "...", "controlledTab": { "id": 123, "title": "...", "auto": true } },
-  "playback": { "observed": { "title": "...", "artist": "...", "playbackState": "PLAYING", "positionSeconds": 1, "durationSeconds": 2, "volume0_100": 50 }, "stateRevision": 12, "lastObservedAt": "..." },
-  "command": { "last": { "commandId": "cmd-...", "action": "PLAY", "source": "studio", "status": "EXECUTED", "errorCode": null, "requestedAt": "...", "ackedAt": "..." } }
+  "device": { "state": "CONNECTED", "clientType": "ESP32", "connectedAt": "...", "lastSeenAt": "..." },
+  "playback": { "song": { "id": "...", "title": "...", "artist": "...", "album": "...", "durationSeconds": 2, "artworkUrl": "...", "positionSeconds": 1 }, "playbackState": "PLAYING", "volume": 50, "positionSeconds": 1, "updatedAt": "...", "stateRevision": 12, "stateSeq": 42 },
+  "devices": [],
+  "controlledTab": { "id": 123, "title": "...", "auto": true },
+  "lastCommandAck": null,
+  "command": { "last": { "commandId": "cmd-...", "action": "PLAY", "source": "api", "status": "EXECUTED", "errorCode": null, "requestedAt": "...", "ackedAt": "..." } }
 }
 ```
+
+`playback` keeps the Studio v0.1 shape (`song`, `volume`, `updatedAt`) and adds `stateRevision`/`stateSeq`. `lastCommandAck` also preserves the Java dev shape (`ok`, `error`, `requestId`) when an ACK exists.
 
 ### WebSocket `/ws/pixelpod`
 
@@ -100,9 +110,9 @@ Uses the existing v1 envelope where practical for Studio compatibility:
 { "protocolVersion":1, "type":"REGISTER|HEARTBEAT|COMMAND|RESYNC|UNREGISTER", "deviceId":"studio-ui", "requestId":"...", "timestamp":"...", "payload":{} }
 ```
 
-Runtime emits: `REGISTER_ACK`, `HEARTBEAT_ACK`, `STATE_UPDATE`, `NOW_PLAYING_UPDATE`, `DEVICE_STATE`, `COMMAND_ACK`, `ERROR`.
+Runtime emits: `REGISTER_ACK`, `HEARTBEAT_ACK`, `STATE_UPDATE`, `DEVICE_STATE`, `COMMAND_ACK`, `ERROR`. `NOW_PLAYING_UPDATE` is reserved for future split state/now-playing publication and is not emitted by the first ESP32 slice.
 
-`STATE_UPDATE`/`NOW_PLAYING_UPDATE` carry observed playback and `stateRevision`. `COMMAND_ACK` carries command lifecycle (`QUEUED|FORWARDED|ACCEPTED|EXECUTED|FAILED|REJECTED|TIMEOUT|DUPLICATE`).
+`STATE_UPDATE` carries observed playback and `stateRevision`. `COMMAND_ACK` carries command lifecycle (`QUEUED|FORWARDED|ACCEPTED|EXECUTED|FAILED|REJECTED|TIMEOUT|DUPLICATE`).
 
 ## 3) Provider contract (extension internal)
 
@@ -135,6 +145,7 @@ interface MusicProvider {
 ## Security baseline
 
 - Pairing token stored in ESP32 NVS; required for bridge control in product mode.
-- Same-origin Studio API; mutating HTTP requires authenticated session/CSRF token.
-- WebSocket origin checks for local UI origins and paired extension context.
+- Same-origin Studio API; mutating HTTP requires an exact same-origin `Origin`, JSON content type, and rejected cross-origin preflight. A separate session token is deferred until Studio accounts exist.
+- Pairing token is 32 hex characters, generated on first boot, stored in NVS, compared in constant time, and rate-limited after repeated failures.
+- WebSocket upgrade origin checks: device WS requires same-origin; bridge WS accepts local origins and extension origins, while the pairing token remains the authority.
 - No cloud, no telemetry, no credentials stored beyond local Wi-Fi config and pairing material on device.

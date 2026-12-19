@@ -127,7 +127,7 @@ export function renderDevice(root, state) {
 function getConnectionModel(state) {
   const np = state.nowPlaying || {};
   const song = np.song || {};
-  const bridgeNeeded = state.provider === 'youtube-music-bridge';
+  const bridgeNeeded = state.provider === 'youtube-music-bridge' || state.provider === 'esp32-bridge';
   const bridgeOk = !bridgeNeeded || state.bridgeConnected;
   const overallReady = bridgeOk && state.serverConnection === 'connected';
   const overallLabel = overallReady ? 'Ready' : (state.serverConnection === 'connected' ? 'Waiting for bridge' : 'Not ready');
@@ -213,11 +213,12 @@ export function renderAdvanced(root, state) {
   const lastCommand = state.lastCommand || (commandLog[0] ? commandLog[0].message : 'None');
   const advancedOpen = root.querySelector('details[data-advanced]')?.open === true;
   const cmdAck = state.lastCommandAck;
+  const expectedAction = state.lastCommandAction || state.lastCommand;
   const cmdAckText = !state.lastCommand
     ? 'No command sent'
     : !cmdAck
       ? 'Sent (no confirmation yet)'
-      : (cmdAck.action !== state.lastCommand
+      : (cmdAck.action !== expectedAction
         ? 'Sent (confirmation pending)'
         : (cmdAck.ok ? `Confirmed: ${cmdAck.action}` : `Failed: ${cmdAck.error || cmdAck.action || 'command'}`));
 

@@ -353,6 +353,9 @@ export class SimulatedDevice {
         this.emit('deviceState', message.payload);
         this._emitConnectionState(message.payload && message.payload.state === 'CONNECTED' ? 'connected' : 'disconnected');
         break;
+      case MessageTypes.COMMAND_ACK:
+        this.emit('commandAck', message.payload);
+        break;
       case MessageTypes.ERROR:
         this.emit('error', message.payload);
         this.log('error', 'Server error: ' + (message.payload && message.payload.message || 'unknown'));

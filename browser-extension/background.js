@@ -1,9 +1,14 @@
 const DEFAULT_URL = 'ws://pixelpod.local/ws/bridge/youtube-music';
 const KEY = 'bridgeUrl';
 const TAB_KEY = 'controlledTabId';
+const TOKEN_KEY = 'pairingToken';
 
 const state = {
   bridgeUrl: DEFAULT_URL,
+  pairingToken: '',
+  bridgeId: 'bridge-' + Math.random().toString(16).slice(2) + '-' + Date.now().toString(16),
+  stateSeq: 0,
+  processedCommands: new Map(),
   companionConnected: false,
   youtubeTab: false,
   lastError: '',
@@ -37,17 +42,29 @@ function isAllowedBridgeUrl(value) {
   }
 }
 
+function isAllowedPairingToken(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{4,32}$/.test(value.trim());
+}
+
 async function loadSettings() {
-  const stored = await chrome.storage.local.get([KEY, TAB_KEY]);
+  const stored = await chrome.storage.local.get([KEY, TAB_KEY, TOKEN_KEY]);
   const value = stored[KEY] || DEFAULT_URL;
   state.bridgeUrl = isAllowedBridgeUrl(value) ? value : DEFAULT_URL;
+  state.pairingToken = isAllowedPairingToken(stored[TOKEN_KEY]) ? stored[TOKEN_KEY].trim() : '';
   state.controlledTabId = typeof stored[TAB_KEY] === 'number' ? stored[TAB_KEY] : null;
 }
 
 async function saveUrl(value) {
-  if (!isAllowedBridgeUrl(value)) throw new Error('Use ws://127.0.0.1:7123/ws/bridge/youtube-music, ws://pixelpod.local/ws/bridge/youtube-music, or a local IP');
+  if (!isAllowedBridgeUrl(value)) throw new Error('Use ws://pixelpod.local/ws/bridge/youtube-music, ws://127.0.0.1:7123/ws/bridge/youtube-music, or a local IP');
   state.bridgeUrl = value;
   await chrome.storage.local.set({ [KEY]: value });
+}
+
+async function saveToken(value) {
+  const token = String(value || '').trim();
+  if (token && !isAllowedPairingToken(token)) throw new Error('Use a 4-32 character pairing token from Pixel Pod');
+  state.pairingToken = token;
+  await chrome.storage.local.set({ [TOKEN_KEY]: token });
 }
 
 function companionHealthUrl(value) {
@@ -179,6 +196,57 @@ function wsSend(message) {
   }
 }
 
+function observedPlayer(result, tab) {
+  if (!result) return null;
+  const player = {
+    provider: 'youtube-music',
+    tabId: tab && tab.id ? tab.id : null,
+    id: result.id || '',
+    title: result.title || 'Unknown title',
+    artist: result.artist || 'Unknown artist',
+    album: result.album || 'YouTube Music',
+    artworkUrl: result.artworkUrl || '',
+    playbackState: result.playbackState || 'UNKNOWN',
+    positionSeconds: Number(result.positionSeconds) || 0,
+    durationSeconds: Number(result.durationSeconds) || 0,
+    mediaKey: result.id || ''
+  };
+  if (Number.isFinite(Number(result.volume))) player.volume0_100 = Number(result.volume);
+  return player;
+}
+
+function controlledTabPayload(tab) {
+  if (!tab) return null;
+  return { id: tab.id, title: state.controlledTabTitle || tabLabel(tab), auto: !state.controlledTabId };
+}
+
+function sendBridgeState(result, tab, options = {}) {
+  state.stateSeq += 1;
+  wsSend({
+    protocolVersion: 1,
+    type: 'BRIDGE_STATE',
+    bridgeId: state.bridgeId,
+    stateSeq: state.stateSeq,
+    observedAt: new Date().toISOString(),
+    controlledTab: controlledTabPayload(tab),
+    player: observedPlayer(result, tab),
+    payload: result,
+    force: Boolean(options.force),
+    reason: options.reason || null
+  });
+}
+
+function rememberCommand(commandId) {
+  if (!commandId) return false;
+  if (state.processedCommands.has(commandId)) return true;
+  state.processedCommands.set(commandId, Date.now());
+  if (state.processedCommands.size > 64) {
+    const oldest = state.processedCommands.keys().next().value;
+    state.processedCommands.delete(oldest);
+  }
+  return false;
+}
+
 function stopPing() {
   if (pingTimer) {
     clearInterval(pingTimer);
@@ -190,7 +258,7 @@ function startPing() {
   stopPing();
   pingTimer = setInterval(() => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    wsSend({ type: 'BRIDGE_PING', ts: Date.now() });
+    wsSend({ protocolVersion: 1, type: 'BRIDGE_PING', bridgeId: state.bridgeId, ts: Date.now() });
   }, 15000);
 }
 
@@ -244,16 +312,16 @@ async function sendCommandToTab(action) {
 async function requestStateFromTab(force) {
   const tab = await pickControlledTab();
   if (!tab || !tab.id) {
-    wsSend({ type: 'BRIDGE_STATE', payload: null, force: Boolean(force), controlledTab: null, reason: 'no-tab' });
+    sendBridgeState(null, null, { force, reason: 'no-tab' });
     return;
   }
   const result = await getTabState(tab.id);
   if (result) {
     state.nowPlaying = { title: result.title, artist: result.artist, playbackState: result.playbackState };
-    wsSend({ type: 'BRIDGE_STATE', payload: result, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId } });
+    sendBridgeState(result, tab, { force });
     return;
   }
-  wsSend({ type: 'BRIDGE_STATE', payload: null, force: Boolean(force), controlledTab: { id: tab.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state' });
+  sendBridgeState(null, tab, { force, reason: 'no-player' });
 }
 
 async function connect() {
@@ -286,7 +354,16 @@ async function connect() {
       state.companionConnected = true;
       state.lastError = '';
       reconnectDelay = 1000;
-      wsSend({ type: 'BRIDGE_HELLO', userAgent: navigator.userAgent, source: 'youtube-music', version: '0.3.0' });
+      wsSend({
+        protocolVersion: 1,
+        type: 'BRIDGE_HELLO',
+        bridgeId: state.bridgeId,
+        extensionVersion: '0.3.0',
+        userAgent: navigator.userAgent,
+        source: 'youtube-music',
+        capabilities: { actions: ['PLAY', 'PAUSE', 'TOGGLE_PLAY', 'NEXT', 'PREVIOUS', 'VOLUME_UP', 'VOLUME_DOWN'] },
+        auth: { pairingToken: state.pairingToken }
+      });
       startPing();
       await refreshYouTubeTab();
       await updateBadge();
@@ -295,7 +372,38 @@ async function connect() {
     currentSocket.onmessage = async (event) => {
       try {
         const message = JSON.parse(event.data);
-        if (message.type === 'BRIDGE_COMMAND') {
+        if (message.type === 'BRIDGE_WELCOME') {
+          if (message.accepted === false) {
+            state.companionConnected = false;
+            state.lastError = message.errorCode || 'Pairing required';
+            updateBadge();
+          } else {
+            state.lastError = '';
+          }
+        } else if (message.type === 'BRIDGE_ERROR') {
+          state.companionConnected = false;
+          state.lastError = message.code || message.message || 'Bridge error';
+          updateBadge();
+        } else if (message.type === 'BRIDGE_COMMAND') {
+          const commandId = message.commandId || message.requestId || '';
+          if (rememberCommand(commandId)) {
+            wsSend({
+              protocolVersion: 1,
+              type: 'BRIDGE_ACK',
+              bridgeId: state.bridgeId,
+              commandId,
+              requestId: message.requestId || commandId,
+              action: message.action,
+              status: 'DUPLICATE',
+              ok: true,
+              receivedAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+              errorCode: null,
+              errorMessage: null,
+              observedStateSeq: state.stateSeq
+            });
+            return;
+          }
           let ok = false;
           let err = '';
           let observed = null;
@@ -309,18 +417,35 @@ async function connect() {
             if (tab2 && tab2.id) observed = await getTabState(tab2.id);
             if (observed) {
               state.nowPlaying = { title: observed.title, artist: observed.artist, playbackState: observed.playbackState };
-              wsSend({ type: 'BRIDGE_STATE', payload: observed, force: true, controlledTab: tab2 ? { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId } : undefined });
+              sendBridgeState(observed, tab2, { force: true });
               ok = verifyCommandResult(message.action, before, observed, ok);
             } else {
-              if (tab2) wsSend({ type: 'BRIDGE_STATE', payload: null, force: true, controlledTab: { id: tab2.id, title: state.controlledTabTitle, auto: !state.controlledTabId }, reason: 'no-state-after-command' });
+              sendBridgeState(null, tab2, { force: true, reason: 'no-player' });
             }
           } catch (e) {
             err = e && e.message ? e.message : 'Command failed';
             ok = false;
           }
-          wsSend({ type: 'BRIDGE_ACK', requestId: message.requestId, action: message.action, ok, error: err || undefined, observedState: observed || undefined });
+          const status = ok ? 'EXECUTED' : 'FAILED';
+          wsSend({
+            protocolVersion: 1,
+            type: 'BRIDGE_ACK',
+            bridgeId: state.bridgeId,
+            commandId,
+            requestId: message.requestId || commandId,
+            action: message.action,
+            status,
+            ok,
+            error: err || undefined,
+            errorCode: ok ? null : 'COMMAND_FAILED',
+            errorMessage: err || null,
+            receivedAt: new Date().toISOString(),
+            completedAt: new Date().toISOString(),
+            observedStateSeq: state.stateSeq,
+            observedState: observed || undefined
+          });
         } else if (message.type === 'BRIDGE_PING') {
-          wsSend({ type: 'BRIDGE_PONG', ts: Date.now() });
+          wsSend({ protocolVersion: 1, type: 'BRIDGE_PONG', bridgeId: state.bridgeId, ts: message.ts || Date.now() });
         } else if (message.type === 'BRIDGE_PONG') {
           // keepalive ack
         }
@@ -372,6 +497,13 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     reconnectDelay = 1000;
     connect();
   }
+  if (changes[TOKEN_KEY]) {
+    const token = changes[TOKEN_KEY].newValue;
+    state.pairingToken = isAllowedPairingToken(token) ? token.trim() : '';
+    closeSocket();
+    reconnectDelay = 1000;
+    connect();
+  }
   if (changes[TAB_KEY]) {
     state.controlledTabId = typeof changes[TAB_KEY].newValue === 'number' ? changes[TAB_KEY].newValue : null;
     state.controlledAutoTabId = null;
@@ -407,12 +539,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
       }
       if (message.nowPlaying) state.nowPlaying = message.nowPlaying;
+      let tab = null;
       const tabId = effectiveControlledTabId();
-      wsSend({
-        type: 'BRIDGE_STATE',
-        payload: message.payload,
-        controlledTab: tabId ? { id: tabId, title: state.controlledTabTitle || (sender?.tab ? tabLabel(sender.tab) : 'YouTube Music'), auto: !state.controlledTabId } : undefined
-      });
+      if (tabId) {
+        try { tab = await chrome.tabs.get(tabId); } catch { tab = null; }
+      }
+      if (!tab && sender && sender.tab) tab = sender.tab;
+      if (tab) state.controlledTabTitle = tabLabel(tab);
+      sendBridgeState(message.payload, tab);
       return { ok: true };
     }
     if (message.type === 'popup:getState') {
@@ -446,7 +580,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (message.type === 'options:getUrl') {
       await loadSettings();
-      return { ok: true, url: state.bridgeUrl, defaultUrl: DEFAULT_URL };
+      return { ok: true, url: state.bridgeUrl, defaultUrl: DEFAULT_URL, pairingToken: state.pairingToken };
     }
     if (message.type === 'options:saveUrl') {
       await saveUrl(message.url);
@@ -454,6 +588,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       reconnectDelay = 1000;
       connect();
       return { ok: true, url: state.bridgeUrl };
+    }
+    if (message.type === 'options:saveToken') {
+      await saveToken(message.pairingToken);
+      closeSocket();
+      reconnectDelay = 1000;
+      connect();
+      return { ok: true, pairingToken: state.pairingToken };
     }
     return { ok: false };
   })().then(sendResponse).catch((e) => sendResponse({ ok: false, error: e && e.message ? e.message : String(e) }));

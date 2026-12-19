@@ -27,7 +27,7 @@ This file is the stable path for bridge message contracts.
 ### Runtime -> extension
 
 - `BRIDGE_WELCOME`
-  - `{ "protocolVersion":1, "type":"BRIDGE_WELCOME", "runtimeId":"pixelpod-...", "fwVersion":"0.1.0", "accepted":true, "authRequired":false, "errorCode":null }`
+  - `{ "protocolVersion":1, "type":"BRIDGE_WELCOME", "runtimeId":"pixelpod-...", "fwVersion":"0.2.0", "accepted":true, "authRequired":true, "errorCode":null }`
 - `BRIDGE_COMMAND`
   - `{ "protocolVersion":1, "type":"BRIDGE_COMMAND", "commandId":"cmd-...", "action":"PLAY|PAUSE|TOGGLE_PLAY|NEXT|PREVIOUS|VOLUME_UP|VOLUME_DOWN", "issuedAt":"...", "source":"studio|api|button|encoder|device", "expiresAt":"..." }`
 - `BRIDGE_PING` / `BRIDGE_PONG`

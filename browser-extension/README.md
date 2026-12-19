@@ -16,6 +16,7 @@ By Divyesh Panchasara.
 
 ## Normal use (Pixel Pod product mode)
 - Turn Pixel Pod on (same Wi-Fi as this computer).
+- Enter the pairing token shown on Pixel Pod's OLED or setup page in extension Settings.
 - Open `https://music.youtube.com` and play a song.
 - Open Studio: `http://pixelpod.local/studio/`.
 
@@ -30,7 +31,7 @@ By Divyesh Panchasara.
 ## Privacy
 - No Google/YouTube credentials are stored.
 - No analytics and no remote servers.
-- Only the local bridge URL and optional controlled-tab selection are stored in `chrome.storage.local`.
+- Only the local bridge URL, pairing token, and optional controlled-tab selection are stored in `chrome.storage.local`.
 
 ## Troubleshooting
 - **Pixel Pod not found:** make sure Pixel Pod is on and on the same Wi-Fi, then click Retry.

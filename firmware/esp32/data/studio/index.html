@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pixel Pod Studio</title>
+  <meta name="description" content="Pixel Companion desktop studio">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <p class="brand-mark">pixelpod<span class="brand-dot">.</span></p>
+        <p class="subtitle">Your little music companion</p>
+      </div>
+      <div class="topbar-status">
+        <span class="status-indicator warn" id="overall-pill"><span class="dot" aria-hidden="true"></span><span class="status-indicator-text">Checking connection</span></span>
+        <span class="topbar-note" id="topbar-note">Mac test mode · Local companion</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel panel-now" aria-labelledby="now-playing-heading">
+        <div class="panel-head">
+          <p class="eyebrow" id="now-playing-heading">Now Playing</p>
+        </div>
+        <div id="device-root"></div>
+        <p class="keyboard-hint">Keys: Left/Right track · Space play/pause · Up/Down tab volume</p>
+        <div id="advanced-root" class="advanced-mount"></div>
+      </section>
+
+      <section class="panel panel-side" aria-labelledby="connection-heading">
+        <div class="panel-head panel-head-row">
+          <div>
+            <p class="eyebrow" id="connection-heading">Connection</p>
+            <h2 class="panel-title">Companion status</h2>
+          </div>
+        </div>
+        <div id="dashboard-root"></div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

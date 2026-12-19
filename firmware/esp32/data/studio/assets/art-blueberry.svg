@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Blueberry playful pastel album art">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e3e2f4"/>
+      <stop offset="100%" stop-color="#d4deef"/>
+    </linearGradient>
+    <radialGradient id="berry" cx="35%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#9ea8d8"/>
+      <stop offset="100%" stop-color="#6f7fbe"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="url(#bg)"/>
+  <g opacity="0.5" fill="#fff8fb">
+    <circle cx="96" cy="404" r="44"/><circle cx="430" cy="110" r="34"/>
+  </g>
+  <g transform="translate(256 286)">
+    <ellipse cx="0" cy="132" rx="150" ry="24" fill="#aeb8d8" opacity="0.35"/>
+    <g fill="url(#berry)">
+      <circle cx="-74" cy="24" r="78"/>
+      <circle cx="62" cy="40" r="84"/>
+      <circle cx="-10" cy="-38" r="86"/>
+      <circle cx="92" cy="-34" r="62"/>
+      <circle cx="-118" cy="-44" r="52"/>
+    </g>
+    <g fill="#cfd6f2" opacity="0.35">
+      <circle cx="-98" cy="-6" r="16"/><circle cx="20" cy="-66" r="18"/><circle cx="94" cy="18" r="14"/>
+    </g>
+    <g fill="#5f6ea8" opacity="0.55">
+      <path d="M-122-44l10 4 4 10-4 10-10 4-10-4-4-10 4-10z"/>
+      <path d="M-10-54l10 4 4 10-4 10-10 4-10-4-4-10 4-10z"/>
+      <path d="M96-50l9 4 4 9-4 9-9 4-9-4-4-9 4-9z"/>
+      <path d="M60 32l10 4 4 10-4 10-10 4-10-4-4-10 4-10z"/>
+    </g>
+    <g fill="#8fb39a">
+      <path d="M-18-126c28-24 62-34 96-24-10 34-36 58-78 72 0-18-6-34-18-48z"/>
+      <path d="M-42-122c-26-20-56-28-88-20 10 32 34 54 72 68 2-18 8-34 16-48z"/>
+    </g>
+    <path d="M-28-122c8-28 22-48 44-64" stroke="#7a9e86" stroke-width="10" stroke-linecap="round"/>
+  </g>
+  <g fill="#fff9de">
+    <circle cx="402" cy="382" r="4"/><circle cx="432" cy="350" r="3"/><circle cx="88" cy="132" r="4"/>
+    <path d="M352 392l6 12 12 6-12 6-6 12-6-12-12-6 12-6z"/>
+  </g>
+  <rect x="44" y="44" width="424" height="424" rx="56" fill="none" stroke="#fff7f5" stroke-width="4" opacity="0.7"/>
+</svg>
