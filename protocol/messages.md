@@ -1,25 +1,49 @@
 # Protocol Messages
 
-Canonical protocol reference: [`../docs/protocol.md`](../docs/protocol.md).
+Canonical protocol reference: [`../docs/protocol.md`](../docs/protocol.md) and [`../docs/contracts.md`](../docs/contracts.md).
 
-This file exists as the stable path for protocol contracts.
+This file is the stable path for bridge message contracts.
 
 ## Source of truth
 
-- **Mac test mode (V0.1 dev):** Java Spring Boot companion (`companion/`) is the source of truth. The Chrome extension and Studio connect to it.
-- **Pixel Pod product mode:** ESP32 firmware owns device state and exposes the bridge WebSocket for the Chrome extension. No Mac terminal/app required in normal use.
-- Only one bridge runtime is active at a time. The Chrome extension must point to the active runtime.
+- **Mac test mode (dev):** Java Spring Boot companion (`companion/`) is the active runtime.
+- **Pixel Pod product mode:** ESP32 firmware is the active runtime and serves Studio at `http://pixelpod.local/studio/`.
+- **Browser extension:** bridge/provider adapter only; it executes generic commands and reports observed player state.
+- Only one bridge runtime is active at a time. The extension must point to the active runtime.
 
 ## Bridge messages (extension <-> active runtime)
 
-- `BRIDGE_HELLO` `{type, userAgent, source, version}`
-- `BRIDGE_STATE` `{type, payload?:PlaybackSnapshot|null, force?:boolean, controlledTab?:{id,title,auto}|null, reason?:string}`
-- `BRIDGE_COMMAND` `{type, requestId, action}` where action is `PLAY|PAUSE|TOGGLE_PLAY|NEXT|PREVIOUS|VOLUME_UP|VOLUME_DOWN`
-- `BRIDGE_ACK` `{type, requestId, action, ok, error?, observedState?}`
-- `BRIDGE_PING` `{type, ts?}` / `BRIDGE_PONG` `{type, ts?}`: keepalive pair; either side may initiate.
+### Extension -> runtime
 
-`BRIDGE_STATE` with a null/missing payload updates controlled-tab ownership only; it must not overwrite the last playback snapshot. When multiple YouTube Music tabs are open, the extension sends state only for the active controlled tab: manual selection persists, otherwise auto selection is sticky until that tab closes or the user chooses Auto again.
+- `BRIDGE_HELLO`
+  - `{ "protocolVersion":1, "type":"BRIDGE_HELLO", "bridgeId":"ext-...", "extensionVersion":"0.3.0", "userAgent":"...", "source":"youtube-music", "capabilities": { "actions": ["PLAY","PAUSE","TOGGLE_PLAY","NEXT","PREVIOUS","VOLUME_UP","VOLUME_DOWN"] }, "auth": { "pairingToken":"..." } }`
+- `BRIDGE_STATE`
+  - `{ "protocolVersion":1, "type":"BRIDGE_STATE", "bridgeId":"ext-...", "stateSeq":42, "observedAt":"...", "controlledTab": { "id":123, "title":"...", "auto":true }|null, "player": { "provider":"youtube-music", "tabId":123, "title":"...", "artist":"...", "album":"...", "artworkUrl":"...", "playbackState":"PLAYING|PAUSED|STOPPED|UNKNOWN", "positionSeconds":0, "durationSeconds":0, "volume0_100":50, "mediaKey":"..." }|null, "reason":"no-tab|no-player|tab-closed|stale|no-permission"? }`
+- `BRIDGE_ACK`
+  - `{ "protocolVersion":1, "type":"BRIDGE_ACK", "bridgeId":"ext-...", "commandId":"cmd-...", "action":"PLAY", "status":"ACCEPTED|EXECUTED|FAILED|REJECTED|DUPLICATE|UNSUPPORTED|NO_PLAYER", "receivedAt":"...", "completedAt":"...", "errorCode":null, "errorMessage":null, "observedStateSeq":43 }`
+- `BRIDGE_PING` / `BRIDGE_PONG`
+  - `{ "type":"BRIDGE_PING|BRIDGE_PONG", "ts": 1710000000000, "bridgeId":"ext-..."? }`
 
-Runtime status API may also expose `controlledTab` and `lastCommandAck` for Studio/debugging.
+### Runtime -> extension
 
-Planned next: pairing token, explicit runtime mode field, ESP32 provisioning/hardware flow.
+- `BRIDGE_WELCOME`
+  - `{ "protocolVersion":1, "type":"BRIDGE_WELCOME", "runtimeId":"pixelpod-...", "fwVersion":"0.1.0", "accepted":true, "authRequired":false, "errorCode":null }`
+- `BRIDGE_COMMAND`
+  - `{ "protocolVersion":1, "type":"BRIDGE_COMMAND", "commandId":"cmd-...", "action":"PLAY|PAUSE|TOGGLE_PLAY|NEXT|PREVIOUS|VOLUME_UP|VOLUME_DOWN", "issuedAt":"...", "source":"studio|api|button|encoder|device", "expiresAt":"..." }`
+- `BRIDGE_PING` / `BRIDGE_PONG`
+- `BRIDGE_ERROR`
+  - `{ "protocolVersion":1, "type":"BRIDGE_ERROR", "code":"...", "message":"...", "commandId":null }`
+
+## Rules
+
+- `BRIDGE_STATE` with `player:null` (or missing player payload in legacy runtimes) updates controlled-tab/session presence only; it must not overwrite the last good observed playback snapshot unless the reason indicates tab closed/stale.
+- ACK means command accepted/executed/failed by the bridge. It is not playback truth.
+- Playback truth changes only from observed `BRIDGE_STATE`.
+- `commandId` is unique per command. Extension dedupes recent IDs and returns `DUPLICATE` with no side effect.
+- No automatic retry for relative actions (`TOGGLE_PLAY`, volume steps, next/previous). Manual retry issues a new `commandId`.
+- `stateSeq` is monotonic per bridge session; stale older sequences are ignored.
+- Heartbeat: PING/PONG every 15s; stale after 45s.
+
+## Compatibility notes
+
+Current Mac-test implementation uses the v0.1 bridge fields (`BRIDGE_HELLO` without auth, `BRIDGE_STATE.payload`, `BRIDGE_ACK.ok`). New fields are additive; runtimes/extension should accept legacy v0.1 messages during migration.

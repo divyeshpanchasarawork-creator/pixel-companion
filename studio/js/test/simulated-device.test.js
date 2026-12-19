@@ -108,7 +108,7 @@ test('sendCommand rejects without fetch when network is down and logs an error',
   };
   const pod = new SimulatedDevice({
     baseUrl: '',
-    wsUrl: 'ws://localhost/ws/pixelcompanion',
+    wsUrl: 'ws://localhost/ws/pixelpod',
     fetchImpl,
     WebSocketCtor: FakeWebSocket,
     timers,
@@ -134,7 +134,7 @@ test('dropWebSocket triggers reconnect REGISTER and RESYNC', async () => {
   const fetchImpl = async () => makeStatusResponse();
   const pod = new SimulatedDevice({
     baseUrl: '',
-    wsUrl: 'ws://localhost/ws/pixelcompanion',
+    wsUrl: 'ws://localhost/ws/pixelpod',
     fetchImpl,
     WebSocketCtor: FakeWebSocket,
     timers,

@@ -1,5 +1,6 @@
-const DEFAULT_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
 const POD_URL = 'ws://pixelpod.local/ws/bridge/youtube-music';
+const MAC_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
+const DEFAULT_URL = POD_URL;
 const statusEl = document.getElementById('status');
 const input = document.getElementById('bridgeUrl');
 
@@ -31,7 +32,7 @@ chrome.runtime.sendMessage({ type: 'options:getUrl' }, (res) => {
 document.getElementById('save').addEventListener('click', () => {
   const value = input.value.trim();
   if (!isAllowedBridgeUrl(value)) {
-    show('Use a local URL like ws://127.0.0.1:7123/ws/bridge/youtube-music or ws://pixelpod.local/ws/bridge/youtube-music.', true);
+    show('Use a local URL like ws://pixelpod.local/ws/bridge/youtube-music or ws://127.0.0.1:7123/ws/bridge/youtube-music (Mac test mode).', true);
     return;
   }
   chrome.runtime.sendMessage({ type: 'options:saveUrl', url: value }, (res) => {
@@ -41,17 +42,17 @@ document.getElementById('save').addEventListener('click', () => {
 });
 
 document.getElementById('reset').addEventListener('click', () => {
-  input.value = DEFAULT_URL;
-  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: DEFAULT_URL }, (res) => {
-    if (res && res.ok) show('Reset to Mac test mode (localhost).', false);
+  input.value = POD_URL;
+  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: POD_URL }, (res) => {
+    if (res && res.ok) show('Reset to Pixel Pod (pixelpod.local).', false);
     else show((res && res.error) || 'Could not reset.', true);
   });
 });
 
 document.getElementById('usePod')?.addEventListener('click', () => {
   input.value = POD_URL;
-  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: POD_URL }, (res) => {
-    if (res && res.ok) show('Set to Pixel Pod (pixelpod.local).', false);
+  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: MAC_URL }, (res) => {
+    if (res && res.ok) show('Set to Mac test mode (localhost).', false);
     else show((res && res.error) || 'Could not save.', true);
   });
 });
@@ -59,7 +60,7 @@ document.getElementById('usePod')?.addEventListener('click', () => {
 document.getElementById('test').addEventListener('click', () => {
   const value = input.value.trim();
   if (!isAllowedBridgeUrl(value)) {
-    show('Use a local URL like ws://127.0.0.1:7123/ws/bridge/youtube-music.', true);
+    show('Use a local URL like ws://pixelpod.local/ws/bridge/youtube-music or ws://127.0.0.1:7123/ws/bridge/youtube-music.', true);
     return;
   }
   show('Testing connection…', false);
@@ -69,7 +70,7 @@ document.getElementById('test').addEventListener('click', () => {
     if (done) return;
     done = true;
     try { ws.close(); } catch {}
-    show('Could not connect. Make sure Pixel Pod / Companion is running on the same network.', true);
+    show('Could not connect. Make sure Pixel Pod is on and on the same Wi-Fi (or Mac test mode is running).', true);
   }, 2500);
   ws.addEventListener('open', () => {
     if (done) return;
@@ -82,6 +83,6 @@ document.getElementById('test').addEventListener('click', () => {
     if (done) return;
     done = true;
     clearTimeout(timer);
-    show('Could not connect. Make sure Pixel Pod / Companion is running.', true);
+    show('Could not connect. Make sure Pixel Pod is on (or Mac test mode is running).', true);
   });
 });

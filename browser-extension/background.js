@@ -1,4 +1,4 @@
-const DEFAULT_URL = 'ws://127.0.0.1:7123/ws/bridge/youtube-music';
+const DEFAULT_URL = 'ws://pixelpod.local/ws/bridge/youtube-music';
 const KEY = 'bridgeUrl';
 const TAB_KEY = 'controlledTabId';
 
@@ -425,7 +425,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return { ok: true, state: { ...state } };
     }
     if (message.type === 'popup:openStudio') {
-      const url = state.bridgeUrl.startsWith('ws://127.0.0.1') || state.bridgeUrl.startsWith('ws://localhost') ? 'http://127.0.0.1:7123/studio/' : 'http://pixelpod.local/';
+      let url = 'http://pixelpod.local/studio/';
+      try {
+        const u = new URL(state.bridgeUrl);
+        const isLocal = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
+        url = (u.protocol === 'wss:' ? 'https://' : 'http://') + u.hostname + (isLocal ? ':7123' : '') + '/studio/';
+      } catch {}
       await chrome.tabs.create({ url });
       return { ok: true };
     }

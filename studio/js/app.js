@@ -113,7 +113,11 @@ function patchDeviceProgress(state) {
 function render() {
   const state = store.getState();
   const note = document.getElementById('topbar-note');
-  if (note) note.textContent = state.provider === 'youtube-music-bridge' ? 'Mac test mode · YouTube Music bridge' : 'Mac test mode · Local companion';
+  if (note) {
+    if (state.provider === 'esp32-bridge') note.textContent = 'Pixel Pod · Local runtime';
+    else if (state.provider === 'youtube-music-bridge') note.textContent = 'Mac test mode · YouTube Music bridge';
+    else note.textContent = 'Mac test mode · Local companion';
+  }
   const overall = document.getElementById('overall-pill');
   if (overall) {
     const bridgeOk = state.provider !== 'youtube-music-bridge' || state.bridgeConnected;

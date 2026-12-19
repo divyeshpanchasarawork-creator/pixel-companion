@@ -1,6 +1,6 @@
 export const PROTOCOL_VERSION = 1;
 export const DEVICE_ID = 'pixelcompanion-01';
-export const WS_PATH = '/ws/pixelcompanion';
+export const WS_PATH = '/ws/pixelpod';
 
 export const Actions = Object.freeze({
   PLAY: 'PLAY',

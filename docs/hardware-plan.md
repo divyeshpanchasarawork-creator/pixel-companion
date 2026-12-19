@@ -1,68 +1,64 @@
-# Hardware / Deployment Plan
+# Hardware / Product Plan
 
-## Current implementation
-Firmware skeleton is in `firmware/esp32/` (PlatformIO). It provides Wi-Fi setup portal (AP `PixelPod-Setup-XXXX` at `192.168.4.1`), saves Wi-Fi locally in NVS, reconnects on boot, mDNS `pixelpod.local`, and exposes the bridge WebSocket at `ws://pixelpod.local/ws/bridge/youtube-music` on port 80. OLED + 3 buttons + encoder wiring/pins are in `firmware/esp32/include/config.h`. The Chrome extension now connects to `pixelpod.local` by default (settings allow local IP fallback).
+## Product mode (target)
 
-## Target setup
-- ESP32 (with display + buttons/encoder) connects over Wi-Fi to the companion running on your laptop.
-- Companion is the source of truth for commands/state; ESP32 is a client.
-- Music source for v1: YouTube Music bridge (browser extension) or simulated provider.
+Pixel Pod is an ESP32 device that owns the local runtime.
 
-## Deploy companion on laptop
-1. Install Java 21.
-2. Run:
-   ```bash
-   PIXELCOMPANION_PROVIDER=youtube-music-bridge ./mvnw -pl companion spring-boot:run
-   ```
-3. Find laptop LAN IP (same Wi-Fi as ESP32), e.g. `192.168.1.20`.
-4. Studio: `http://<laptop-ip>:7123/studio/`
-5. ESP32 connects to:
-   - WS: `ws://<laptop-ip>:7123/ws/pixelpod`
-   - Status (optional fallback): `http://<laptop-ip>:7123/api/v1/status`
+- ESP32 hosts Studio at `http://pixelpod.local/studio/`.
+- ESP32 exposes local API/WebSocket endpoints for Studio and the bridge.
+- ESP32 owns desired-command routing, command lifecycle, pairing/config, and canonical observed playback cache.
+- The Chrome extension runs only in the browser and connects to the ESP32 bridge WebSocket; it observes/controls the YouTube Music tab.
+- Java companion is **Mac test mode only** (dev/simulation). It is not required in normal product use.
+- Only one active runtime may control a player at a time.
 
-Notes:
-- Default bind is `127.0.0.1` for local-only safety. For ESP32 on LAN, run with `PIXELCOMPANION_BIND=0.0.0.0` (trusted network only).
-- No auth is implemented yet; keep it on trusted home Wi-Fi only.
+## Mac test mode (current dev path)
 
-## ESP32 firmware responsibilities
-- Maintain Wi-Fi + WS connection; auto-reconnect with backoff.
-- Send `REGISTER` on connect (`clientType: "ESP32"`), then periodic `HEARTBEAT`.
-- On WS disconnect, show disconnected state and keep retrying.
-- Send `COMMAND` messages for button actions.
-- Render `STATE_UPDATE` / `NOW_PLAYING_UPDATE` payloads.
-- If WS drops, poll `GET /api/v1/status` as fallback (optional).
+- Double-click `Start Pixel Pod.command` (or run Maven) to start Java companion on `127.0.0.1:7123`.
+- Studio: `http://127.0.0.1:7123/studio/`.
+- Extension bridge URL: `ws://127.0.0.1:7123/ws/bridge/youtube-music`.
+- Use this mode for fast UI/protocol iteration before flashing firmware.
 
-## Suggested hardware (v1)
-- MCU: ESP32-S3 DevKitC (or ESP32-WROOM-32) with USB power.
-- Display (pick one):
-  - 1.3" SH1106/SSD1306 OLED (I2C, simplest) — good for title/artist/progress.
-  - 1.9"/2.0" ST7789 TFT (SPI, richer UI) — better for artwork/colors later.
-- Controls:
-  - 3 buttons: Prev / Play-Pause / Next (GPIO + debounce).
-  - 1 rotary encoder with push switch: volume up/down + mute/toggle.
-- Power: 5V USB; add 100uF bulk cap near display if using TFT.
-- Enclosure: small desk case with front-facing screen/buttons.
+## ESP32 product responsibilities
 
-## Pin planning (example, adjust per board)
-- I2C OLED: SDA=GPIO8, SCL=GPIO9 (ESP32-S3 common), 3.3V/GND.
-- Buttons: GPIO4/5/6 to GND, internal pull-ups enabled.
-- Encoder: A=GPIO7, B=GPIO15, SW=GPIO16, internal pull-ups.
-- Keep SPI pins reserved if moving to TFT later.
+- Wi-Fi setup portal (`PixelPod-Setup-XXXX`, `192.168.4.1`) and NVS-stored Wi-Fi credentials.
+- mDNS `pixelpod.local`.
+- Serve Studio static assets from LittleFS (`/studio/`).
+- HTTP API: `/api/v1/status`, `/api/v1/commands`, `/api/v1/now-playing`.
+- WS `/ws/pixelpod` for Studio/device clients.
+- WS `/ws/bridge/youtube-music` for browser extension bridge.
+- Command router: Studio, REST, physical buttons, encoder all produce the same command envelope.
+- Observed-state cache: apply only bridge-observed playback state (ACK is not playback truth).
+- OLED/buttons/encoder UI and local controls.
 
-## Display/UI plan
-- Main screen: track title (scroll if long), artist, play/pause icon, progress bar, volume bar, connection icon.
-- States: Connecting Wi-Fi / Connecting server / Connected / Bridge waiting.
-- Refresh: event-driven on WS updates; 1s local progress tick only while playing.
-- Keep UI text-only for OLED v1; add artwork/animations only on TFT.
+## Command/state model
 
-## Volume/component behavior
-- Encoder rotation: send `VOLUME_UP`/`VOLUME_DOWN` (debounced, rate-limited).
-- Optional: batch fast rotations into fewer commands.
-- Push button: `TOGGLE_PLAY` (or mute when implemented).
-- Show local optimistic volume change, then confirm with backend state.
+- Inputs create desired commands (`commandId`, action, source, expiry).
+- Runtime forwards command to bridge when connected.
+- Bridge ACK reports acceptance/execution/failure.
+- Bridge STATE reports observed player state; runtime applies monotonic state revisions.
+- No automatic retry for relative actions (toggle/volume/next/previous); manual retry creates a new commandId.
 
-## Milestones
-1. Breadboard: ESP32 + OLED + 3 buttons; WS connect/register/heartbeat.
-2. Controls: button commands + state render.
-3. Add encoder volume + enclosure.
-4. Hardening: reconnect/backoff, LAN bind config, OTA update (optional).
+## Hardware (v1)
+
+- MCU: ESP32-S3 DevKitC or ESP32-WROOM-32 dev board.
+- Display: SSD1306 128x64 OLED (I2C) for v1.
+- Inputs: 3 buttons (Prev/Play/Next) + rotary encoder with press.
+- Power: USB 5V for dev; product path needs enclosure + protected LiPo/charge/power switch.
+
+Pin defaults are defined in `firmware/esp32/include/config.h`.
+
+## Firmware milestones
+
+1. **Foundation:** PlatformIO, AsyncWebServer/AsyncTCP, LittleFS, Wi-Fi setup, NVS, mDNS, OLED boot states.
+2. **Bridge slice:** extension connects to `/ws/bridge/youtube-music`; HELLO/PING/PONG/STATE handled; Studio/status shows bridge connected.
+3. **Command slice:** one command end-to-end (`TOGGLE_PLAY`) with commandId, ACK timeout, and observed state update.
+4. **Studio hosting:** production Studio assets gzipped in LittleFS; `/studio/` served by ESP32.
+5. **Device API:** `/api/v1/status`, `/api/v1/commands`, `/api/v1/now-playing`, `/ws/pixelpod` for Studio.
+6. **Hardware controls:** buttons/encoder routed through command router; OLED renders observed state.
+7. **Hardening:** pairing/auth, reconnect, stale-state protection, heap/WS buffer checks, no secrets/telemetry.
+
+## Testing constraints
+
+- Studio/companion checks available locally: `cd studio && npm test`, `./mvnw -q -pl companion test`.
+- Firmware compile/upload requires PlatformIO and board access: `pio run -e esp32dev`, `pio run -e esp32dev -t upload`, `pio run -e esp32dev -t uploadfs`.
+- Manual integration requires real ESP32 + Wi-Fi + Chrome extension + YouTube Music tab.

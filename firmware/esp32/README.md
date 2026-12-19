@@ -13,10 +13,13 @@ No terminal needed after flash.
 - Creates setup Wi-Fi `PixelPod-Setup-XXXX` and a setup page at `http://192.168.4.1`.
 - Saves Wi-Fi credentials locally on the ESP32 only (NVS). No cloud/account.
 - Reconnects to Wi-Fi automatically on power-on.
-- Hosts the bridge WebSocket for the Chrome extension:
-  - `ws://pixelpod.local/ws/bridge/youtube-music`
-  - fallback: `ws://<pod-ip>/ws/bridge/youtube-music`
-- Shows status on a small SSD1306 OLED and sends button/encoder commands.
+- Product runtime target (active development):
+  - serves Studio at `http://pixelpod.local/studio/`
+  - hosts bridge WebSocket: `ws://pixelpod.local/ws/bridge/youtube-music`
+  - hosts device API/WebSocket for Studio (`/api/v1/*`, `/ws/pixelpod`)
+- Shows status on a small SSD1306 OLED and routes button/encoder actions through the same command path.
+
+Current firmware in this folder is a bridge/runtime skeleton; Studio hosting and full command lifecycle are being implemented per `../../docs/contracts.md`.
 
 ## Hardware (v1 dev kit)
 - ESP32 dev board (ESP32 DevKit / ESP32-S3 dev board)
@@ -55,11 +58,12 @@ Adjust pins in `include/config.h` to match your wiring.
 4. Enter home Wi-Fi name/password and save.
 5. Pod restarts and connects to home Wi-Fi. OLED shows Ready.
 
-## Normal use
+## Normal use (product target)
 1. Turn Pixel Pod on.
 2. On computer (same Wi-Fi), install/load Pixel Companion Bridge extension.
 3. Open `https://music.youtube.com` and play.
 4. Extension connects to `ws://pixelpod.local/ws/bridge/youtube-music` automatically.
+5. Open Studio at `http://pixelpod.local/studio/`.
 
 ## Reset Wi-Fi
 - Hold **Prev + Next** buttons together for ~8 seconds. Pod clears saved Wi-Fi and restarts into setup mode.

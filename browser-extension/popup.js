@@ -42,11 +42,11 @@ async function refresh() {
   if (companion && yt) {
     setStatus('ok', 'Connected', state.controlledTabTitle ? `Controlling: ${state.controlledTabTitle}` : 'Pixel Companion is ready.');
   } else if (!companion && yt) {
-    setStatus('bad', 'Pixel Pod not found', 'Turn Pixel Pod on (same Wi-Fi), or start Mac test mode, then click Retry.');
+    setStatus('bad', 'Pixel Pod not found', 'Turn Pixel Pod on (same Wi-Fi). For Mac test mode, set bridge URL to localhost in Settings, then Retry.');
   } else if (companion && !yt) {
     setStatus('warn', 'Open YouTube Music', 'Bridge is connected. Open YouTube Music and play a song.');
   } else {
-    setStatus('bad', 'Not connected', 'Start Pixel Pod / Companion and open YouTube Music.');
+    setStatus('bad', 'Not connected', 'Turn Pixel Pod on and open YouTube Music. (Mac test mode: run Start Pixel Pod.command and use localhost Settings.)');
   }
 }
 
