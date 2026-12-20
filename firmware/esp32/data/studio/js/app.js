@@ -2,7 +2,7 @@ import { Actions, formatTime } from './protocol.js';
 import { createStore } from './state-store.js';
 import { SimulatedDevice } from './simulated-device.js';
 import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderAdvanced, renderDashboard, renderDevice, restoreDashboardState } from './ui.js';
-import { bindVirtualPod, createVirtualPod, renderVirtualPod } from './virtual-pod.js';
+import { bindVirtualPod, createVirtualPod, patchVirtualPod, renderVirtualPod } from './virtual-pod.js';
 
 function deriveWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -17,6 +17,7 @@ const virtualPodRoot = document.getElementById('virtual-pod-root');
 const virtualPod = createVirtualPod();
 let lastTitle = '';
 let lastDeviceSignature = '';
+let lastVirtualPodSignature = '';
 
 function syncArtworkFallback(root = deviceRoot) {
   const art = root.querySelector('[data-testid="artwork"]');
@@ -116,6 +117,75 @@ function scheduleMarqueeRemeasure() {
   });
 }
 
+function syncPodMarquee() {
+  if (!virtualPodRoot) return;
+  const line = virtualPodRoot.querySelector('.pod-title-line');
+  const first = virtualPodRoot.querySelector('.pod-title-text:not(.pod-title-copy)');
+  if (!line || !first) return;
+  line.classList.remove('is-marquee');
+  line.style.removeProperty('--pod-marquee-distance');
+  line.style.removeProperty('--pod-marquee-duration');
+  const lineWidth = line.clientWidth;
+  const titleWidth = Math.ceil(first.getBoundingClientRect().width || first.scrollWidth || 0);
+  const overflow = titleWidth - lineWidth;
+  if (overflow <= 6 || lineWidth <= 0) return;
+  const gap = 16;
+  const distance = titleWidth + gap;
+  const duration = Math.max(8, Math.min(24, distance / 16));
+  line.style.setProperty('--pod-marquee-distance', `${distance}px`);
+  line.style.setProperty('--pod-marquee-duration', `${duration}s`);
+  line.classList.add('is-marquee');
+}
+
+let podMarqueeFrame = 0;
+let podMarqueeTimer = 0;
+
+function schedulePodMarqueeRemeasure() {
+  if (podMarqueeFrame) cancelAnimationFrame(podMarqueeFrame);
+  if (podMarqueeTimer) clearTimeout(podMarqueeTimer);
+  podMarqueeFrame = requestAnimationFrame(() => {
+    podMarqueeFrame = 0;
+    syncPodMarquee();
+    podMarqueeTimer = setTimeout(() => {
+      podMarqueeTimer = 0;
+      syncPodMarquee();
+    }, 160);
+  });
+}
+
+function virtualPodSignature(state, podState) {
+  const np = state.nowPlaying || {};
+  const song = np.song || {};
+  return JSON.stringify({
+    t: song.title || '',
+    a: song.artist || '',
+    art: song.artworkUrl || '',
+    d: Number.isFinite(song.durationSeconds) ? song.durationSeconds : 0,
+    p: np.playbackState || '',
+    v: Number.isFinite(podState.volumePreview) ? Math.round(podState.volumePreview) : (Number.isFinite(np.volume) ? Math.round(np.volume) : 0),
+    display: podState.displayMode || 'st7735',
+    net: !!state.networkAvailable,
+    ws: state.wsConnection || '',
+    srv: state.serverConnection || '',
+    prov: state.provider || '',
+    bridge: !!state.bridgeConnected
+  });
+}
+
+function renderPodView() {
+  if (!virtualPodRoot) return;
+  const state = store.getState();
+  const podState = virtualPod.getState();
+  const signature = virtualPodSignature(state, podState);
+  if (signature === lastVirtualPodSignature && virtualPodRoot.querySelector('.pod-screen')) {
+    patchVirtualPod(virtualPodRoot, state, podState);
+    return;
+  }
+  lastVirtualPodSignature = signature;
+  renderVirtualPod(virtualPodRoot, state, podState);
+  schedulePodMarqueeRemeasure();
+}
+
 function deviceSignature(state) {
   const np = state.nowPlaying || {};
   const song = np.song || {};
@@ -183,7 +253,7 @@ function render() {
   }
 
   renderDashboard(dashboardRoot, state);
-  if (virtualPodRoot) renderVirtualPod(virtualPodRoot, state, virtualPod.getState());
+  renderPodView();
   if (advancedRoot) {
     const scroll = [...advancedRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
     renderAdvanced(advancedRoot, state);
@@ -318,7 +388,7 @@ if (advancedRoot) bindDashboardControls(advancedRoot, dashboardHandlers);
 bindKeyboard(document, handleCommand);
 if (virtualPodRoot) {
   bindVirtualPod(virtualPodRoot, virtualPod, handleCommand);
-  virtualPod.subscribe(() => renderVirtualPod(virtualPodRoot, store.getState(), virtualPod.getState()));
+  virtualPod.subscribe(renderPodView);
 }
 
 pod.connect().catch((err) => {
@@ -326,8 +396,14 @@ pod.connect().catch((err) => {
   store.dispatch({ type: 'server/status', status: 'disconnected' });
 });
 
-window.addEventListener('resize', scheduleMarqueeRemeasure);
-window.addEventListener('orientationchange', scheduleMarqueeRemeasure);
+window.addEventListener('resize', () => {
+  scheduleMarqueeRemeasure();
+  schedulePodMarqueeRemeasure();
+});
+window.addEventListener('orientationchange', () => {
+  scheduleMarqueeRemeasure();
+  schedulePodMarqueeRemeasure();
+});
 
 if ('ResizeObserver' in window) {
   const ro = new ResizeObserver(() => {

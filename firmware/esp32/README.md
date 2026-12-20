@@ -16,49 +16,55 @@ No terminal needed after flash.
 - Serves Studio from LittleFS at `http://pixelpod.local/studio/`.
 - Hosts bridge WebSocket: `ws://pixelpod.local/ws/bridge/youtube-music`.
 - Hosts device API/WebSocket for Studio (`/api/v1/*`, `/ws/pixelpod`).
-- Requires a pairing token in `BRIDGE_HELLO`; token is generated on first boot and shown on the setup page and OLED.
-- Shows status on a small SSD1306 OLED and routes button/encoder actions through the same command path.
+- Requires a pairing token in `BRIDGE_HELLO`; token is generated on first boot and shown on the setup page and display.
+- Supports two portrait display builds: ST7735R 128x160 TFT (default) and rotated SSD1306 64x128 OLED.
+- ST7735R build fetches allowed YouTube/Google CDN album art over HTTPS, crops it to 88x88, and falls back to a placeholder.
+- Routes button/encoder actions through the same command path on both display builds.
 
 Static Studio assets are copied into `data/studio/` and uploaded to LittleFS separately from firmware.
 
 ## Hardware (v1 dev kit)
 - ESP32 dev board (ESP32 DevKit / ESP32-S3 dev board)
-- SSD1306 128x64 OLED (I2C)
+- Display option A: Robocraze 1.8" ST7735R TFT, 128x160, SPI, portrait (default)
+- Display option B: SSD1306 128x64 OLED, I2C, rotated to 64x128 portrait
 - 3 buttons: Prev / Play-Pause / Next
 - 1 rotary encoder (A/B + press) for volume / play-pause
 - Optional LiPo + charger/power switch (for portable use)
 
+The ST7735R module listing says PCB 62x38 mm; measure the actual board before cutting an enclosure. Active area is about 28.03x35.04 mm.
+
 ### Default pins
 Defined in `include/config.h`.
 
-ESP32 DevKit (`esp32dev`):
+ESP32 DevKit (`esp32dev` / `esp32dev-tft`):
 - I2C: SDA=21, SCL=22
+- TFT SPI: CS=5, DC=4, RST=16, BL=17, SCLK=18, MOSI=23, MISO=19
 - Buttons: PREV=25, PLAY=26, NEXT=27 (to GND, INPUT_PULLUP)
 - Encoder: A=32, B=33, SW=14 (to GND, INPUT_PULLUP)
 
-ESP32-S3 (`esp32s3` env): SDA=8 SCL=9, PREV=4 PLAY=5 NEXT=6, ENC A=7 B=15 SW=16.
+ESP32-S3 (`esp32s3` / `esp32s3-tft`): SDA=8 SCL=9, TFT CS=10 DC=14 RST=17 BL=18 SCLK=12 MOSI=11 MISO=13, PREV=4 PLAY=5 NEXT=6, ENC A=7 B=15 SW=16.
 
-Adjust pins in `include/config.h` to match your wiring.
+Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets are wrong, change `PIXELPOD_TFT_TAB` build flag (`0` green tab, `1` red tab, `2` black tab).
 
 ## Flash once (PlatformIO)
 1. Install VS Code + PlatformIO extension (or PlatformIO CLI).
 2. Open `firmware/esp32`.
 3. Connect ESP32 by USB.
-4. Build + upload:
+4. Build + upload (ST7735R default):
    ```bash
-   pio run -e esp32dev -t uploadfs
-   pio run -e esp32dev -t upload
+   pio run -e esp32dev-tft -t uploadfs
+   pio run -e esp32dev-tft -t upload
    pio device monitor -b 115200
    ```
-   For ESP32-S3: use `-e esp32s3`. Upload firmware and LittleFS image both.
+   For SSD1306 OLED: use `-e esp32dev`. For ESP32-S3: use `-e esp32s3-tft` or `-e esp32s3`. Upload firmware and LittleFS image both.
 
 ## First-time setup (user)
 1. Power on Pixel Pod.
 2. On phone/laptop, connect to Wi-Fi `PixelPod-Setup-XXXX`.
 3. Open `http://192.168.4.1` (captive page may open automatically).
 4. Enter home Wi-Fi name/password and save.
-5. Copy the pairing token shown on the setup page (or OLED on boot) into extension Settings.
-6. Pod restarts and connects to home Wi-Fi. OLED shows Ready and the token for the first 15 seconds.
+5. Copy the pairing token shown on the setup page (or device display on boot) into extension Settings.
+6. Pod restarts and connects to home Wi-Fi. Display shows Ready and the token for the first 15 seconds.
 
 ## Normal use (product target)
 1. Turn Pixel Pod on.
@@ -73,4 +79,7 @@ Adjust pins in `include/config.h` to match your wiring.
 ## Notes / limits
 - Pod and computer must be on the same Wi-Fi/network.
 - The Chrome extension is still required (only Chrome can control the YouTube Music tab).
+- Studio simulation offers both portrait displays; use the selector under "Hardware simulation".
+- Long titles roll on the device and in the simulator.
+- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 88x88 artwork crop, HTTPS artwork fetch, and physical module measurements before enclosure cuts.
 - For a real product, use a proper enclosure, protected LiPo, charge circuit/power switch, and production flashing/OTA.

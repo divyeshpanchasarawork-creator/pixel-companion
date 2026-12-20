@@ -5,6 +5,10 @@
 #define PIXELPOD_FW_VERSION "0.2.0"
 #endif
 
+#ifndef PIXELPOD_TFT_TAB
+#define PIXELPOD_TFT_TAB 2
+#endif
+
 #if defined(PIXELPOD_BOARD_ESP32S3)
 static constexpr uint8_t PIN_I2C_SDA = 8;
 static constexpr uint8_t PIN_I2C_SCL = 9;
@@ -14,6 +18,13 @@ static constexpr uint8_t PIN_BTN_NEXT = 6;
 static constexpr uint8_t PIN_ENC_A = 7;
 static constexpr uint8_t PIN_ENC_B = 15;
 static constexpr uint8_t PIN_ENC_SW = 16;
+static constexpr uint8_t PIN_TFT_CS = 10;
+static constexpr uint8_t PIN_TFT_DC = 14;
+static constexpr uint8_t PIN_TFT_RST = 17;
+static constexpr uint8_t PIN_TFT_BL = 18;
+static constexpr uint8_t PIN_TFT_MOSI = 11;
+static constexpr uint8_t PIN_TFT_MISO = 13;
+static constexpr uint8_t PIN_TFT_SCLK = 12;
 #else
 static constexpr uint8_t PIN_I2C_SDA = 21;
 static constexpr uint8_t PIN_I2C_SCL = 22;
@@ -23,11 +34,36 @@ static constexpr uint8_t PIN_BTN_NEXT = 27;
 static constexpr uint8_t PIN_ENC_A = 32;
 static constexpr uint8_t PIN_ENC_B = 33;
 static constexpr uint8_t PIN_ENC_SW = 14;
+static constexpr uint8_t PIN_TFT_CS = 5;
+static constexpr uint8_t PIN_TFT_DC = 4;
+static constexpr uint8_t PIN_TFT_RST = 16;
+static constexpr uint8_t PIN_TFT_BL = 17;
+static constexpr uint8_t PIN_TFT_MOSI = 23;
+static constexpr uint8_t PIN_TFT_MISO = 19;
+static constexpr uint8_t PIN_TFT_SCLK = 18;
 #endif
 
 static constexpr uint8_t OLED_ADDR = 0x3C;
 static constexpr uint8_t OLED_WIDTH = 128;
 static constexpr uint8_t OLED_HEIGHT = 64;
+
+#if defined(PIXELPOD_DISPLAY_ST7735)
+static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 128;
+static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 160;
+static constexpr uint8_t PIXELPOD_ART_SIZE = 88;
+static constexpr uint8_t PIXELPOD_ART_X = 20;
+static constexpr uint8_t PIXELPOD_ART_Y = 16;
+#else
+static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 64;
+static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 128;
+static constexpr uint8_t PIXELPOD_ART_SIZE = 0;
+static constexpr uint8_t PIXELPOD_ART_X = 0;
+static constexpr uint8_t PIXELPOD_ART_Y = 0;
+#endif
+
+static constexpr size_t PIXELPOD_ARTWORK_MAX_BYTES = 65536;
+static constexpr size_t PIXELPOD_ARTWORK_URL_MAX = 512;
+static constexpr unsigned long PIXELPOD_ARTWORK_RETRY_MS = 60000;
 
 static constexpr uint16_t HTTP_PORT = 80;
 static constexpr const char* DEVICE_WS_PATH = "/ws/pixelpod";

@@ -9,11 +9,29 @@
 #include <ESPAsyncWebServer.h>
 #include <AsyncTCP.h>
 #include <Wire.h>
+#include <SPI.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <Adafruit_ST7735.h>
+#include <JPEGDEC.h>
 #include <RotaryEncoder.h>
 
 #include "config.h"
+#include "google_ca.h"
+
+#if defined(PIXELPOD_DISPLAY_ST7735)
+#define POD_COLOR_ON ST77XX_WHITE
+#define POD_COLOR_OFF ST77XX_BLACK
+#define POD_COLOR_MUTED ST77XX_CYAN
+#define POD_COLOR_ACCENT ST77XX_GREEN
+#else
+#define POD_COLOR_ON SSD1306_WHITE
+#define POD_COLOR_OFF SSD1306_BLACK
+#define POD_COLOR_MUTED SSD1306_WHITE
+#define POD_COLOR_ACCENT SSD1306_WHITE
+#endif
 
 enum class PodMode { BOOT, SETUP, CONNECTING_WIFI, READY, WIFI_ERROR };
 
@@ -66,7 +84,11 @@ static DNSServer dns;
 static AsyncWebServer server(HTTP_PORT);
 static AsyncWebSocket deviceWs(DEVICE_WS_PATH);
 static AsyncWebSocket bridgeWs(BRIDGE_WS_PATH);
+#if defined(PIXELPOD_DISPLAY_ST7735)
+static Adafruit_ST7735 display(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_MOSI, PIN_TFT_SCLK, PIN_TFT_RST);
+#else
 static Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, -1);
+#endif
 static RotaryEncoder encoder(PIN_ENC_A, PIN_ENC_B, RotaryEncoder::LatchMode::FOUR3);
 
 static PodMode mode = PodMode::BOOT;
@@ -99,6 +121,22 @@ static long pendingVolumeDelta = 0;
 static bool displayOk = false;
 static bool servicesStarted = false;
 static String lastError;
+
+#if defined(PIXELPOD_DISPLAY_ST7735)
+static uint16_t artworkPixels[PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE];
+static int artworkCropX = 0;
+static int artworkCropY = 0;
+static bool artworkValid = false;
+static bool artworkBusy = false;
+static String artworkRequestedUrl;
+static String artworkLoadedUrl;
+static unsigned long artworkFailedAt = 0;
+static JPEGDEC jpeg;
+#endif
+
+#if defined(PIXELPOD_DISPLAY_ST7735)
+static uint8_t artworkBuffer[PIXELPOD_ARTWORK_MAX_BYTES];
+#endif
 
 static void drawScreen();
 static void markBridgeSeen();
@@ -751,57 +789,341 @@ static void handleDeviceData(AsyncWebSocketClient *client, const String &text) {
   }
 }
 
+#if defined(PIXELPOD_DISPLAY_ST7735)
+static uint8_t tftInitTab() {
+  switch (PIXELPOD_TFT_TAB) {
+    case 0: return INITR_GREENTAB;
+    case 1: return INITR_REDTAB;
+    default: return INITR_BLACKTAB;
+  }
+}
+#endif
+
+static bool initDisplay() {
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  pinMode(PIN_TFT_BL, OUTPUT);
+  digitalWrite(PIN_TFT_BL, HIGH);
+  SPI.begin(PIN_TFT_SCLK, PIN_TFT_MISO, PIN_TFT_MOSI, PIN_TFT_CS);
+  display.initR(tftInitTab());
+  display.setRotation(0);
+  display.fillScreen(POD_COLOR_OFF);
+  return true;
+#else
+  display.setRotation(1);
+  bool ok = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
+  if (ok) {
+    display.clearDisplay();
+    display.display();
+  }
+  return ok;
+#endif
+}
+
+static int displayTextWidth(const String &text) {
+  return text.length() * 6;
+}
+
+static String formatTimeLocal(int seconds) {
+  if (seconds < 0) seconds = 0;
+  char buffer[16];
+  snprintf(buffer, sizeof(buffer), "%d:%02d", seconds / 60, seconds % 60);
+  return String(buffer);
+}
+
+static String displayClipped(const String &text, int maxChars) {
+  if (maxChars <= 0) return "";
+  if (text.length() <= (size_t)maxChars) return text;
+  String out = text.substring(0, maxChars - 1);
+  out += '.';
+  return out;
+}
+
+static void drawRightText(const String &text, int rightX, int y) {
+  display.setCursor(rightX - displayTextWidth(text), y);
+  display.print(text);
+}
+
+static void drawScrollingText(const String &text, int x, int y, int width) {
+  if (text.isEmpty() || width <= 0) return;
+  int maxChars = width / 6;
+  if (maxChars < 1) return;
+  if (text.length() <= (size_t)maxChars) {
+    display.setCursor(x, y);
+    display.print(text);
+    return;
+  }
+  int textWidth = displayTextWidth(text);
+  int gap = 18;
+  int cycle = textWidth + gap;
+  int offset = (int)((millis() / 70UL) % (unsigned long)cycle);
+  display.setCursor(x - offset, y);
+  display.print(text);
+  display.setCursor(x - offset + textWidth + gap, y);
+  display.print(text);
+}
+
+static void drawBar(int x, int y, int width, int height, int percent) {
+  if (width < 2 || height < 2) return;
+  display.drawRect(x, y, width, height, POD_COLOR_ON);
+  int fill = (width - 2) * percent / 100;
+  if (fill > 0) display.fillRect(x + 1, y + 1, fill, height - 2, POD_COLOR_ON);
+}
+
+static void drawEqualizer(int x, int y) {
+  int heights[3] = { 3, 6, 4 };
+  if (playback.playbackState == "PLAYING") {
+    unsigned long phase = millis() / 260;
+    heights[0] = 2 + (phase % 4);
+    heights[1] = 2 + ((phase / 2) % 5);
+    heights[2] = 2 + ((phase / 3) % 4);
+  }
+  for (uint8_t i = 0; i < 3; i += 1) {
+    display.fillRect(x + i * 3, y + 7 - heights[i], 2, heights[i], POD_COLOR_ACCENT);
+  }
+}
+
+static int drawPairingToken(int x, int y, int maxChars, int lineHeight) {
+  int limit = pairingToken.length();
+  for (int line = 0; line < 4; line += 1) {
+    int start = line * maxChars;
+    if (start >= limit) break;
+    int end = start + maxChars;
+    if (end > limit) end = limit;
+    display.setCursor(x, y + line * lineHeight);
+    display.print(pairingToken.substring(start, end));
+  }
+  return y + 4 * lineHeight;
+}
+
+static void drawStatusBlock(int x, int y, int maxChars, int lineHeight) {
+  int yy = y;
+  if (mode == PodMode::SETUP) {
+    display.setCursor(x, yy);
+    display.print(displayClipped(String("Wi-Fi: ") + apName, maxChars));
+    yy += lineHeight;
+    yy = drawPairingToken(x, yy, maxChars, lineHeight);
+  } else if (mode == PodMode::CONNECTING_WIFI) {
+    display.setCursor(x, yy);
+    display.print(displayClipped(wifiSsid, maxChars));
+    yy += lineHeight;
+    display.setCursor(x, yy);
+    display.print(displayClipped("Connecting...", maxChars));
+  } else if (mode == PodMode::WIFI_ERROR) {
+    display.setCursor(x, yy);
+    display.print(displayClipped("Could not connect", maxChars));
+    yy += lineHeight;
+    display.setCursor(x, yy);
+    display.print(displayClipped("Hold setup / reboot", maxChars));
+    yy += lineHeight;
+    display.setCursor(x, yy);
+    display.print(displayClipped(lastError.isEmpty() ? "Retrying Wi-Fi" : lastError, maxChars));
+  } else {
+    display.setCursor(x, yy);
+    display.print(displayClipped("Pairing code", maxChars));
+    yy += lineHeight;
+    yy = drawPairingToken(x, yy, maxChars, lineHeight);
+    display.setCursor(x, yy);
+    display.print(displayClipped(bridgeConnected ? "Bridge connected" : "Waiting for bridge", maxChars));
+  }
+}
+
+static bool isAllowedArtworkHost(const String &url) {
+  if (!url.startsWith("https://")) return false;
+  int start = url.indexOf("://") + 3;
+  int slash = url.indexOf('/', start);
+  String host = slash >= 0 ? url.substring(start, slash) : url.substring(start);
+  int colon = host.indexOf(':');
+  if (colon > 0) host = host.substring(0, colon);
+  host.toLowerCase();
+  static const char* allowed[] = {
+    "i.ytimg.com", "img.youtube.com", "ytimg.googleusercontent.com",
+    "lh3.googleusercontent.com", "lh4.googleusercontent.com",
+    "lh5.googleusercontent.com", "lh6.googleusercontent.com",
+    "encrypted-tbn0.gstatic.com"
+  };
+  for (uint8_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i += 1) {
+    String suffix = String(".") + allowed[i];
+    if (host == allowed[i] || host.endsWith(suffix)) return true;
+  }
+  return false;
+}
+
+#if defined(PIXELPOD_DISPLAY_ST7735)
+static int jpegDrawCallback(JPEGDRAW *draw) {
+  if (!draw || !draw->pPixels) return 1;
+  int stride = draw->iWidthUsed;
+  if (stride <= 0 || draw->iHeight <= 0) return 1;
+  int sx0 = draw->x > artworkCropX ? draw->x : artworkCropX;
+  int sy0 = draw->y > artworkCropY ? draw->y : artworkCropY;
+  int sx1 = draw->x + stride;
+  int sy1 = draw->y + draw->iHeight;
+  int cropEndX = artworkCropX + PIXELPOD_ART_SIZE;
+  int cropEndY = artworkCropY + PIXELPOD_ART_SIZE;
+  if (sx1 > cropEndX) sx1 = cropEndX;
+  if (sy1 > cropEndY) sy1 = cropEndY;
+  int copyWidth = sx1 - sx0;
+  if (copyWidth <= 0 || sy1 <= sy0) return 1;
+  for (int sy = sy0; sy < sy1; sy += 1) {
+    uint16_t *src = draw->pPixels + (sy - draw->y) * stride + (sx0 - draw->x);
+    uint16_t *dst = artworkPixels + (sy - artworkCropY) * PIXELPOD_ART_SIZE + (sx0 - artworkCropX);
+    memcpy(dst, src, copyWidth * sizeof(uint16_t));
+  }
+  return 1;
+}
+
+static void refreshArtwork() {
+  String url = playback.artworkUrl;
+  if (!bridgeConnected || !playback.hasTrack || url.isEmpty() || WiFi.status() != WL_CONNECTED) {
+    if (url != artworkRequestedUrl) {
+      artworkRequestedUrl = url;
+      artworkValid = false;
+      artworkLoadedUrl = "";
+      artworkFailedAt = 0;
+    }
+    return;
+  }
+  if (url != artworkRequestedUrl) {
+    artworkRequestedUrl = url;
+    artworkValid = false;
+    artworkLoadedUrl = "";
+    artworkFailedAt = 0;
+  }
+  if (artworkValid && url == artworkLoadedUrl) return;
+  if (artworkBusy) return;
+  if (artworkFailedAt && millis() - artworkFailedAt < PIXELPOD_ARTWORK_RETRY_MS) return;
+  if (url.length() > PIXELPOD_ARTWORK_URL_MAX || !isAllowedArtworkHost(url)) {
+    artworkFailedAt = millis();
+    return;
+  }
+
+  artworkBusy = true;
+  bool opened = false;
+  bool ok = false;
+  WiFiClientSecure client;
+  client.setCACert(PIXELPOD_GOOGLE_ROOTS);
+  client.setHandshakeTimeout(5000);
+  client.setTimeout(5);
+  HTTPClient http;
+  http.setConnectTimeout(3000);
+  http.setTimeout(5000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setUserAgent("PixelPod/0.2.0");
+
+  if (http.begin(client, url)) {
+    int code = http.GET();
+    int size = http.getSize();
+    if (code == HTTP_CODE_OK && (size < 0 || (size_t)size <= PIXELPOD_ARTWORK_MAX_BYTES)) {
+      WiFiClient *stream = http.getStreamPtr();
+      size_t total = 0;
+      while (http.connected() && total < PIXELPOD_ARTWORK_MAX_BYTES) {
+        size_t available = stream->available();
+        if (available == 0) {
+          delay(1);
+          continue;
+        }
+        size_t want = available;
+        if (want > PIXELPOD_ARTWORK_MAX_BYTES - total) want = PIXELPOD_ARTWORK_MAX_BYTES - total;
+        int got = stream->readBytes(artworkBuffer + total, want);
+        if (got <= 0) break;
+        total += (size_t)got;
+      }
+      if (total > 4 && artworkBuffer[0] == 0xFF && artworkBuffer[1] == 0xD8) {
+        memset(artworkPixels, 0, sizeof(artworkPixels));
+        if (jpeg.openRAM(artworkBuffer, (int)total, jpegDrawCallback)) {
+          opened = true;
+          int imageWidth = jpeg.getWidth();
+          int imageHeight = jpeg.getHeight();
+          if (imageWidth > 0 && imageHeight > 0) {
+            int cropSize = PIXELPOD_ART_SIZE;
+            if (imageWidth < cropSize) cropSize = imageWidth;
+            if (imageHeight < cropSize) cropSize = imageHeight;
+            artworkCropX = imageWidth > cropSize ? ((imageWidth - cropSize) / 2) & ~7 : 0;
+            artworkCropY = imageHeight > cropSize ? ((imageHeight - cropSize) / 2) & ~7 : 0;
+            if (artworkCropX + cropSize > imageWidth) artworkCropX = imageWidth - cropSize;
+            if (artworkCropY + cropSize > imageHeight) artworkCropY = imageHeight - cropSize;
+            jpeg.setPixelType(RGB565_LITTLE_ENDIAN);
+            ok = jpeg.decode(0, 0, 0) == 1;
+          }
+        }
+      }
+    }
+  }
+
+  if (opened) jpeg.close();
+  http.end();
+  artworkBusy = false;
+  if (ok) {
+    artworkValid = true;
+    artworkLoadedUrl = url;
+    artworkFailedAt = 0;
+  } else {
+    artworkValid = false;
+    artworkFailedAt = millis();
+  }
+}
+#endif
+
 static void drawScreen() {
   if (!displayOk) return;
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  refreshArtwork();
+#endif
   display.clearDisplay();
-  display.setTextColor(SSD1306_WHITE);
+  display.setTextColor(POD_COLOR_ON);
   display.setTextSize(1);
-  display.setCursor(0, 0);
+  display.setCursor(4, 2);
   display.print("Pixel Pod");
-  display.setCursor(92, 0);
-  display.print(bridgeConnected ? "WS" : "--");
+  drawRightText(bridgeConnected ? "WS" : "--", PIXELPOD_DISPLAY_WIDTH - 4, 2);
 
-  display.setCursor(0, 12);
-  display.print(modeName());
-  if (mode == PodMode::SETUP) {
-    display.setCursor(0, 24);
-    display.print("Wi-Fi: " + apName.substring(0, 14));
-    display.setCursor(0, 36);
-    display.print(pairingToken.substring(0, 16));
-    display.setCursor(0, 48);
-    display.print(pairingToken.substring(16, 32));
-  } else if (mode == PodMode::CONNECTING_WIFI) {
-    display.setCursor(0, 26);
-    display.print(wifiSsid.substring(0, 21));
-    display.setCursor(0, 40);
-    display.print("Connecting...");
-  } else if (mode == PodMode::WIFI_ERROR) {
-    display.setCursor(0, 24);
-    display.print("Could not connect");
-    display.setCursor(0, 36);
-    display.print("Hold setup / reboot");
-    display.setCursor(0, 50);
-    display.print(lastError.substring(0, 21));
-  } else if (!playback.hasTrack || (millis() - bootMillis) < 15000) {
-    display.setCursor(0, 24);
-    display.print("Pairing code");
-    display.setCursor(0, 35);
-    display.print(pairingToken.substring(0, 16));
-    display.setCursor(0, 45);
-    display.print(pairingToken.substring(16, 32));
-    display.setCursor(0, 56);
-    display.print(bridgeConnected ? "Bridge connected" : "Waiting for bridge");
-  } else {
-    display.setCursor(0, 24);
-    display.print(playback.title.substring(0, 21));
-    display.setCursor(0, 36);
-    display.print(playback.artist.substring(0, 21));
-    display.setCursor(0, 50);
-    display.print(playback.playbackState == "PLAYING" ? "Playing " : "Paused  ");
-    display.print("Vol ");
-    display.print(playback.volume);
-    display.print("%");
+  bool showNowPlaying = mode == PodMode::READY && playback.hasTrack && (millis() - bootMillis) >= 15000;
+  if (!showNowPlaying) {
+    display.setCursor(4, 16);
+    display.print(displayClipped(modeName(), (PIXELPOD_DISPLAY_WIDTH - 8) / 6));
+#if defined(PIXELPOD_DISPLAY_ST7735)
+    drawStatusBlock(4, 30, (PIXELPOD_DISPLAY_WIDTH - 8) / 6, 12);
+#else
+    drawStatusBlock(2, 30, (PIXELPOD_DISPLAY_WIDTH - 4) / 6, 14);
+#endif
+    display.display();
+    return;
   }
+
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
+  if (artworkValid) {
+    display.drawRGBBitmap(PIXELPOD_ART_X, PIXELPOD_ART_Y, artworkPixels, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE);
+  } else {
+    String label = "NO ART";
+    display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 40);
+    display.print(label);
+  }
+  drawScrollingText(playback.title, 4, 107, 120);
+  drawScrollingText(playback.artist, 4, 120, 96);
+  drawEqualizer(112, 120);
+  display.setCursor(4, 132);
+  display.print(formatTimeLocal(playback.positionSeconds));
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 132);
+  drawBar(4, 142, 120, 4, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  display.setCursor(4, 149);
+  display.print("VOL");
+  drawBar(28, 149, 76, 6, playback.volume);
+  drawRightText(String(playback.volume) + "%", 124, 149);
+#else
+  display.drawRect(12, 18, 40, 40, POD_COLOR_MUTED);
+  display.setCursor(22, 34);
+  display.print("ART");
+  drawScrollingText(playback.title, 2, 64, 60);
+  drawScrollingText(playback.artist, 2, 78, 44);
+  drawEqualizer(52, 78);
+  display.setCursor(2, 92);
+  display.print(formatTimeLocal(playback.positionSeconds));
+  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 92);
+  drawBar(2, 102, 60, 4, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  display.setCursor(2, 112);
+  display.print("VOL");
+  drawBar(25, 113, 24, 4, playback.volume);
+  drawRightText(String(playback.volume) + "%", 62, 112);
+#endif
   display.display();
 }
 
@@ -953,10 +1275,10 @@ static void handleButtons() {
     if (now - holdStart > 8000) {
       if (displayOk) {
         display.clearDisplay();
-        display.setCursor(0, 0);
         display.setTextSize(1);
-        display.setTextColor(SSD1306_WHITE);
-        display.println("Resetting Wi-Fi...");
+        display.setTextColor(POD_COLOR_ON);
+        display.setCursor(4, 16);
+        display.print(displayClipped("Resetting Wi-Fi...", (PIXELPOD_DISPLAY_WIDTH - 8) / 6));
         display.display();
       }
       clearWifi();
@@ -1034,19 +1356,11 @@ void setup() {
   pinMode(PIN_ENC_SW, INPUT_PULLUP);
 
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
-  displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
-  if (displayOk) {
-    display.clearDisplay();
-    display.setTextSize(1);
-    display.setTextColor(SSD1306_WHITE);
-    display.setCursor(0, 0);
-    display.println("Pixel Pod");
-    display.println("Booting...");
-    display.display();
-  }
+  displayOk = initDisplay();
 
   LittleFS.begin(true);
   loadConfig();
+  if (displayOk) drawScreen();
 
   deviceWs.handleHandshake([](AsyncWebServerRequest *request) {
     return isSameOriginRequest(request, true);
