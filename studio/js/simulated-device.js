@@ -48,6 +48,7 @@ export class SimulatedDevice {
     this.started = false;
     this.manualClose = false;
     this.registered = false;
+    this._providerName = null;
   }
 
   emit(type, payload) {
@@ -170,8 +171,11 @@ export class SimulatedDevice {
       throw err;
     }
     this.log('info', 'Command accepted: ' + action, data || {});
-    this.emit('commandAck', { action, data });
-    if (data && data.song) {
+    this.emit('commandAck', { action, ok: true, data });
+    // Refresh status; WS STATE_UPDATE also arrives for simulated provider.
+    this.fetchStatus().catch(() => {});
+    // For local simulated provider the REST response is the authoritative applied state.
+    if (data && data.song && this._providerName !== 'youtube-music-bridge') {
       this.emit('state', data);
     }
     return data;
@@ -334,6 +338,7 @@ export class SimulatedDevice {
       return;
     }
     const message = parsed.value;
+    if (message.payload && message.payload.provider) this._providerName = message.payload.provider;
     this.log('debug', 'WS message received: ' + message.type, message.payload);
     switch (message.type) {
       case MessageTypes.REGISTER_ACK:
@@ -347,6 +352,7 @@ export class SimulatedDevice {
         break;
       case MessageTypes.STATE_UPDATE:
       case MessageTypes.NOW_PLAYING_UPDATE:
+        if (message.payload && message.payload.provider) this._providerName = message.payload.provider;
         this.emit('state', message.payload);
         break;
       case MessageTypes.DEVICE_STATE:

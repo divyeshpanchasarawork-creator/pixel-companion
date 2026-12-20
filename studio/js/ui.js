@@ -56,8 +56,11 @@ export function renderDevice(root, state) {
         </div>
 
         <div class="now-main">
-          <div class="artwork">
-            ${art ? `<img src="${escapeHtml(art)}" alt="Album artwork for ${escapeHtml(album)}" data-testid="artwork"/>` : `<div class="artwork-empty" data-testid="artwork"><span class="artwork-note">No artwork</span></div>`}
+          <div class="artwork ${art ? 'has-image' : 'no-image'}" data-testid="artwork">
+            <div class="artwork-empty" ${art ? 'aria-hidden="true"' : ''}>
+              <span class="artwork-note">No artwork</span>
+            </div>
+            ${art ? `<img class="artwork-img" src="${escapeHtml(art)}" alt="Album artwork for ${escapeHtml(album)}" loading="eager" decoding="async" />` : ''}
           </div>
           <div class="track-meta">
             <p class="track-kicker">Now playing</p>

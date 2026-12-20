@@ -38,6 +38,14 @@ function cloneNowPlaying(np) {
   };
 }
 
+function normalizeArtworkUrl(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (/^(https?:|data:image\/|blob:|file:|\/|\.\.?\/|assets\/)/i.test(trimmed)) return trimmed;
+  return '';
+}
+
 function cloneState(state) {
   return {
     ...state,
@@ -94,7 +102,7 @@ export function reducer(state, action) {
     }
     case 'nowPlaying/set': {
       const payload = action.payload || {};
-      const song = payload.song ? { ...payload.song } : null;
+      const song = payload.song ? { ...payload.song, artworkUrl: normalizeArtworkUrl(payload.song.artworkUrl) } : null;
       return {
         ...state,
         nowPlaying: {
@@ -162,13 +170,13 @@ export function createStore(initial = createInitialState()) {
 }
 
 export function selectDisplayModel(state) {
-  const np = state.nowPlaying || initialState.nowPlaying;
+  const np = state?.nowPlaying || {};
   const song = np.song || {};
   return {
     title: song.title || 'No track loaded',
-    artist: song.artist || 'Waiting for backend',
-    album: song.album || 'Pixel Companion Studio',
-    artworkUrl: song.artworkUrl || '',
+    artist: song.artist || '—',
+    album: song.album || '—',
+    artworkUrl: normalizeArtworkUrl(song.artworkUrl),
     durationSeconds: Number.isFinite(song.durationSeconds) ? song.durationSeconds : 0,
     positionSeconds: Number.isFinite(np.positionSeconds) ? np.positionSeconds : 0,
     playbackState: np.playbackState || PlaybackStates.PAUSED,

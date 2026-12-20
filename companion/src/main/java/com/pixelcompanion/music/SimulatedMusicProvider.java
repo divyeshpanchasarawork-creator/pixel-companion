@@ -27,7 +27,9 @@ public class SimulatedMusicProvider implements MusicProvider {
             new Track("trk-005", "Cassette Weather", "Low Tide Club", "Analog Postcards",
                     176, "assets/art-cassette.svg"),
             new Track("trk-006", "Blueberry Arcade", "Bit Crush Bouquet", "Eight Bit Garden",
-                    245, "assets/art-blueberry.svg")
+                    245, "assets/art-blueberry.svg"),
+            new Track("trk-007", "No Cover Demo", "Local Test", "Missing Artwork",
+                    203, "")
     );
 
     private final Clock clock;

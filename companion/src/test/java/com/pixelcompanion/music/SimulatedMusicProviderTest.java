@@ -48,7 +48,7 @@ class SimulatedMusicProviderTest {
     @Test
     void previousWrapsToLastTrack() {
         PlaybackSnapshot snapshot = provider.apply(Action.PREVIOUS, START);
-        assertEquals("trk-006", snapshot.song().id());
+        assertEquals("trk-007", snapshot.song().id());
     }
 
     @Test
@@ -96,7 +96,9 @@ class SimulatedMusicProviderTest {
 
     @Test
     void sampleTracksUseOriginalMetadataAndLocalArtwork() {
-        assertEquals(6, provider.tracks().size());
-        assertTrue(provider.tracks().stream().allMatch(track -> track.artworkUrl().startsWith("assets/")));
+        assertEquals(7, provider.tracks().size());
+        assertTrue(provider.tracks().subList(0, 6).stream().allMatch(track -> track.artworkUrl().startsWith("assets/")));
+        assertEquals("", provider.tracks().get(6).artworkUrl());
+        assertEquals("No Cover Demo", provider.tracks().get(6).title());
     }
 }

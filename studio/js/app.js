@@ -2,6 +2,7 @@ import { Actions, formatTime } from './protocol.js';
 import { createStore } from './state-store.js';
 import { SimulatedDevice } from './simulated-device.js';
 import { bindDashboardControls, bindDeviceControls, bindKeyboard, renderAdvanced, renderDashboard, renderDevice, restoreDashboardState } from './ui.js';
+import { bindVirtualPod, createVirtualPod, renderVirtualPod } from './virtual-pod.js';
 
 function deriveWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -12,8 +13,51 @@ const store = createStore();
 const deviceRoot = document.getElementById('device-root');
 const dashboardRoot = document.getElementById('dashboard-root');
 const advancedRoot = document.getElementById('advanced-root');
+const virtualPodRoot = document.getElementById('virtual-pod-root');
+const virtualPod = createVirtualPod();
 let lastTitle = '';
 let lastDeviceSignature = '';
+
+function syncArtworkFallback(root = deviceRoot) {
+  const art = root.querySelector('[data-testid="artwork"]');
+  if (!art) return;
+  const img = art.querySelector('img.artwork-img');
+  const showFallback = (broken) => {
+    art.classList.toggle('no-image', true);
+    art.classList.toggle('has-image', false);
+    art.classList.toggle('image-error', Boolean(broken));
+    if (img) img.hidden = true;
+    const empty = art.querySelector('.artwork-empty');
+    if (empty) empty.removeAttribute('aria-hidden');
+  };
+  const showImage = () => {
+    art.classList.toggle('no-image', false);
+    art.classList.toggle('has-image', true);
+    art.classList.remove('image-error');
+    if (img) img.hidden = false;
+    const empty = art.querySelector('.artwork-empty');
+    if (empty) empty.setAttribute('aria-hidden', 'true');
+  };
+
+  if (!img || !img.getAttribute('src')) {
+    showFallback(false);
+    return;
+  }
+  if (img.dataset.fallbackBound !== 'true') {
+    img.dataset.fallbackBound = 'true';
+    img.addEventListener('load', () => {
+      if (img.naturalWidth > 0) showImage();
+      else showFallback(true);
+    });
+    img.addEventListener('error', () => showFallback(true));
+  }
+  if (img.complete) {
+    if (img.naturalWidth > 0) showImage();
+    else showFallback(true);
+  } else {
+    showImage();
+  }
+}
 
 function syncTrackMarquee() {
   const title = deviceRoot.querySelector('[data-testid="song-title"]');
@@ -131,12 +175,15 @@ function render() {
   if (sig !== lastDeviceSignature || !deviceRoot.querySelector('[data-testid="song-title"]')) {
     renderDevice(deviceRoot, state);
     lastDeviceSignature = sig;
+    syncArtworkFallback(deviceRoot);
     syncTrackMarquee();
   } else {
     patchDeviceProgress(state);
+    syncArtworkFallback(deviceRoot);
   }
 
   renderDashboard(dashboardRoot, state);
+  if (virtualPodRoot) renderVirtualPod(virtualPodRoot, state, virtualPod.getState());
   if (advancedRoot) {
     const scroll = [...advancedRoot.querySelectorAll('.log-list')].map((el) => el.scrollTop);
     renderAdvanced(advancedRoot, state);
@@ -175,6 +222,7 @@ function handlePodEvent(event) {
       store.dispatch({ type: 'server/status', status: 'connected' });
       if (payload && payload.provider) {
         store.dispatch({ type: 'provider/set', provider: payload.provider });
+        pod._providerName = payload.provider;
       }
       if (payload && typeof payload.bridgeConnected === 'boolean') {
         store.dispatch({ type: 'bridge/set', connected: payload.bridgeConnected });
@@ -187,6 +235,7 @@ function handlePodEvent(event) {
       }
       if (payload && payload.playback) {
         store.dispatch({ type: 'nowPlaying/set', payload: payload.playback });
+        if (Number.isFinite(payload.playback.volume)) virtualPod.set({ volumePreview: payload.playback.volume });
       }
       if (payload && payload.device) {
         store.dispatch({ type: 'device/state', payload: payload.device });
@@ -195,6 +244,7 @@ function handlePodEvent(event) {
     case 'state':
       store.dispatch({ type: 'server/status', status: 'connected' });
       store.dispatch({ type: 'nowPlaying/set', payload });
+      if (payload && Number.isFinite(payload.volume)) virtualPod.set({ volumePreview: payload.volume });
       break;
     case 'deviceState':
       store.dispatch({ type: 'device/state', payload });
@@ -267,6 +317,10 @@ const dashboardHandlers = {
 bindDashboardControls(dashboardRoot, dashboardHandlers);
 if (advancedRoot) bindDashboardControls(advancedRoot, dashboardHandlers);
 bindKeyboard(document, handleCommand);
+if (virtualPodRoot) {
+  bindVirtualPod(virtualPodRoot, virtualPod, handleCommand);
+  virtualPod.subscribe(() => renderVirtualPod(virtualPodRoot, store.getState(), virtualPod.getState()));
+}
 
 pod.connect().catch((err) => {
   store.dispatch({ type: 'log/add', level: 'error', kind: 'error', message: 'Initial connect failed: ' + err.message, at: new Date().toISOString() });
@@ -286,5 +340,7 @@ if ('ResizeObserver' in window) {
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(scheduleMarqueeRemeasure).catch(() => {});
 }
+
+syncArtworkFallback(deviceRoot);
 
 window.pixelCompanionStudio = { store, device: pod, Actions };
