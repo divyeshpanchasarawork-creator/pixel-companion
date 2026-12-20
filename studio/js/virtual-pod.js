@@ -44,26 +44,21 @@ export function renderVirtualPod(root, appState, podState) {
   const playing = np.playbackState === 'PLAYING';
   const title = song.title || (ready ? 'Waiting for track' : 'Not ready');
   const artist = song.artist || (bridgeRequired && !appState.bridgeConnected ? 'Bridge not connected' : 'Open music source');
-  const line1 = !podState.power
-    ? 'Pixel Pod'
-    : podState.setupMode
-      ? 'SETUP MODE'
-      : (ready ? (playing ? 'Now Playing' : 'Paused') : 'Starting...');
-  const line2 = !podState.power
-    ? 'Screen off'
-    : podState.setupMode
-      ? `Wi-Fi: ${podState.wifiName}`
-      : short(title, 21);
-  const line3 = !podState.power
-    ? 'Press power to wake'
-    : podState.setupMode
-      ? `Open 192.168.4.1`
-      : short(artist, 21);
-  const line4 = !podState.power
-    ? ''
-    : podState.setupMode
-      ? `Pair: ${short(podState.pairingToken, 16)}`
-      : `${playing ? '▶' : '⏸'} ${Math.round(volume)}% ${appState.bridgeConnected || !bridgeRequired ? '●' : '○'}`;
+  const duration = Number.isFinite(song.durationSeconds) ? song.durationSeconds : 0;
+  const position = Math.min(Number.isFinite(np.positionSeconds) ? np.positionSeconds : 0, duration || (Number.isFinite(np.positionSeconds) ? np.positionSeconds : 0));
+  const progress = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  const posText = `${Math.floor(position / 60)}:${String(Math.floor(position % 60)).padStart(2, '0')}`;
+  const durText = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}`;
+
+  const statusLine = !podState.power ? 'OFF'
+    : podState.setupMode ? 'SETUP'
+    : !ready ? 'BOOTING'
+    : (bridgeRequired && !appState.bridgeConnected ? 'NO BRIDGE'
+    : (song.title ? (playing ? 'PLAYING' : 'PAUSED') : 'READY'));
+
+  const l1 = !podState.power ? 'Pixel Pod' : podState.setupMode ? 'Wi-Fi Setup' : short(title, 20);
+  const l2 = !podState.power ? 'Press power' : podState.setupMode ? `AP: ${podState.wifiName}` : short(artist, 22);
+  const l3 = !podState.power ? '' : podState.setupMode ? `Token: ${short(podState.pairingToken, 18)}` : `${posText} / ${durText}`;
 
   root.innerHTML = `
     <div class="virtual-pod">
@@ -74,24 +69,60 @@ export function renderVirtualPod(root, appState, podState) {
         </div>
         <span class="virtual-pod-pill ${podState.power ? 'good' : ''}">${podState.power ? 'Power on' : 'Power off'}</span>
       </div>
-      <div class="oled-shell" aria-label="Simulated OLED display">
-        <div class="oled ${podState.power ? '' : 'is-off'}" data-testid="virtual-oled">
-          <div class="oled-row oled-row-top"><span>${esc(line1)}</span><span>${esc(podState.power ? (appState.networkAvailable ? 'WiFi' : 'No net') : '')}</span></div>
-          <div class="oled-row oled-row-main">${esc(line2)}</div>
-          <div class="oled-row oled-row-sub">${esc(line3)}</div>
-          <div class="oled-row oled-row-foot">${esc(line4)}</div>
+
+      <div class="device-shell">
+        <div class="device-bezel">
+          <div class="oled ${podState.power ? '' : 'is-off'}" data-testid="virtual-oled">
+            <div class="oled-top">
+              <span class="oled-brand">pixelpod</span>
+              <span class="oled-status">${esc(statusLine)}</span>
+            </div>
+            <div class="oled-main">
+              <div class="oled-title">${esc(l1)}</div>
+              <div class="oled-artist">${esc(l2)}</div>
+            </div>
+            <div class="oled-progress">
+              <div class="oled-progress-bar"><div class="oled-progress-fill" style="width:${podState.power && !podState.setupMode ? progress : 0}%"></div></div>
+              <div class="oled-progress-meta">
+                <span>${esc(l3 || '')}</span>
+                <span>${podState.power ? `Vol ${Math.round(volume)}%` : ''}</span>
+              </div>
+            </div>
+            <div class="oled-footer">
+              <span>${podState.power ? (appState.networkAvailable ? 'WiFi' : 'No WiFi') : ''}</span>
+              <span>${podState.power && bridgeRequired ? (appState.bridgeConnected ? 'Bridge' : 'No bridge') : ''}</span>
+              <span>${podState.power ? (playing ? '▶' : '■') : ''}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="device-controls" aria-label="Simulated physical controls">
+          <button class="hw-btn" type="button" data-vpod="prev" aria-label="Previous">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM20 6l-9 6 9 6z"/></svg>
+          </button>
+          <button class="hw-btn hw-btn-main" type="button" data-vpod="play" aria-label="${playing ? 'Pause' : 'Play'}">
+            ${playing
+              ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h3v12H7zM14 6h3v12h-3z"/></svg>'
+              : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>'}
+          </button>
+          <button class="hw-btn" type="button" data-vpod="next" aria-label="Next">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM4 6l9 6-9 6z"/></svg>
+          </button>
+        </div>
+
+        <div class="device-controls device-controls-secondary">
+          <button class="hw-btn hw-btn-small" type="button" data-vpod="vol-down" aria-label="Volume down">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v2H5z"/></svg>
+          </button>
+          <button class="hw-btn hw-btn-small" type="button" data-vpod="encoder-press" aria-label="Encoder press (play/pause)">
+            <span class="hw-btn-label">OK</span>
+          </button>
+          <button class="hw-btn hw-btn-small" type="button" data-vpod="vol-up" aria-label="Volume up">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg>
+          </button>
         </div>
       </div>
-      <div class="virtual-controls" aria-label="Simulated physical controls">
-        <button class="btn btn-small" type="button" data-vpod="prev">Prev</button>
-        <button class="btn btn-small btn-primary" type="button" data-vpod="play">Play/Pause</button>
-        <button class="btn btn-small" type="button" data-vpod="next">Next</button>
-      </div>
-      <div class="virtual-controls virtual-controls-secondary">
-        <button class="btn btn-small" type="button" data-vpod="vol-down">Vol -</button>
-        <button class="btn btn-small" type="button" data-vpod="encoder-press">Encoder press</button>
-        <button class="btn btn-small" type="button" data-vpod="vol-up">Vol +</button>
-      </div>
+
       <div class="virtual-controls virtual-controls-secondary">
         <button class="btn btn-small" type="button" data-vpod="reset-wifi">Hold Prev+Next (Wi-Fi reset)</button>
         <button class="btn btn-small" type="button" data-vpod="power">${podState.power ? 'Power off' : 'Power on'}</button>
@@ -121,7 +152,7 @@ export function bindVirtualPod(root, pod, onCommand) {
     else if (key === 'reset-wifi') pod.set({ setupMode: !pod.getState().setupMode, power: true });
   });
   root.addEventListener('wheel', (e) => {
-    const oled = e.target.closest('.oled-shell');
+    const oled = e.target.closest('.oled-shell') || e.target.closest('.device-bezel');
     if (!oled || !pod.getState().power) return;
     e.preventDefault();
     const action = e.deltaY < 0 ? Actions.VOLUME_UP : Actions.VOLUME_DOWN;

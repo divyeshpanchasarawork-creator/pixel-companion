@@ -51,8 +51,10 @@ public class PixelCompanionService {
         requireRegistered(command.deviceId());
 
         PlaybackSnapshot snapshot = musicProvider.apply(command.action(), clock.instant());
-        statePublisher.publishState(command.deviceId(), snapshot);
-        statePublisher.publishNowPlaying(command.deviceId(), snapshot);
+        if (!bridgeConnected()) {
+            statePublisher.publishState(command.deviceId(), snapshot);
+            statePublisher.publishNowPlaying(command.deviceId(), snapshot);
+        }
         return snapshot;
     }
 
@@ -145,8 +147,11 @@ public class PixelCompanionService {
             router.expirePendingCommandAcks();
         }
         PlaybackSnapshot snapshot = musicProvider.snapshot(now);
-        for (String deviceId : deviceRegistry.connectedDeviceIds()) {
-            statePublisher.publishState(deviceId, snapshot, now);
+        // In bridge mode, state is driven by bridge STATE events. Avoid overwriting UI with stale/empty snapshots.
+        if (!bridgeConnected()) {
+            for (String deviceId : deviceRegistry.connectedDeviceIds()) {
+                statePublisher.publishState(deviceId, snapshot, now);
+            }
         }
     }
 

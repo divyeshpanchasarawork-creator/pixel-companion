@@ -339,3 +339,29 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
 @media (max-width: 760px) {
   .virtual-controls, .virtual-controls-secondary { grid-template-columns: 1fr; }
 }
+
+/* Virtual Pixel Pod - device style */
+.device-shell { background: #f3f2ef; border: 1px solid #e3e2de; border-radius: 20px; padding: 16px; }
+.device-bezel { background: #171717; border-radius: 16px; padding: 14px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), 0 8px 18px rgba(0,0,0,0.08); }
+.oled { min-height: 152px; border-radius: 8px; padding: 12px 12px 10px; background: #95a18a; color: #172312; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18); }
+.oled.is-off { background: #3b3f39; color: #7d8479; }
+.oled-top { display:flex; justify-content:space-between; gap:10px; font-size:10px; letter-spacing:0.04em; text-transform:uppercase; }
+.oled-brand { font-weight:700; }
+.oled-status { opacity:0.9; }
+.oled-main { min-height: 46px; }
+.oled-title { font-size:16px; line-height:1.15; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.oled-artist { margin-top:5px; font-size:11px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:0.92; }
+.oled-progress { margin-top:auto; }
+.oled-progress-bar { height:5px; background: rgba(23,35,18,0.18); border-radius:999px; overflow:hidden; }
+.oled-progress-fill { height:100%; background:#172312; width:0%; }
+.oled-progress-meta { margin-top:6px; display:flex; justify-content:space-between; gap:10px; font-size:10px; }
+.oled-footer { display:flex; justify-content:space-between; gap:8px; font-size:10px; opacity:0.9; border-top:1px solid rgba(23,35,18,0.18); padding-top:7px; min-height: 18px; }
+.device-controls { display:flex; justify-content:center; align-items:center; gap:14px; margin-top:16px; }
+.device-controls-secondary { gap:12px; margin-top:10px; }
+.hw-btn { width:48px; height:48px; border-radius:999px; border:1px solid #d6d5d2; background:#fff; color:#1d1d1f; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 1px 2px rgba(0,0,0,0.04); }
+.hw-btn:hover { background:#f7f6f4; }
+.hw-btn:active { transform:scale(0.985); }
+.hw-btn svg { width:18px; height:18px; fill:currentColor; display:block; }
+.hw-btn-main { width:58px; height:58px; background:#1f1f21; color:#fff; border-color:#1f1f21; }
+.hw-btn-small { width:42px; height:42px; }
+.hw-btn-label { font-size:11px; font-weight:700; letter-spacing:0.02em; }
