@@ -78,12 +78,13 @@ function createFakeTimers() {
   };
 }
 
-function makeStatusResponse() {
+function makeStatusResponse(overrides = {}) {
   return {
     ok: true,
     status: 200,
     async text() {
       return JSON.stringify({
+        provider: overrides.provider || 'simulated',
         playback: {
           song: { id: '1', title: 'Track', artist: 'Artist', album: 'Album', durationSeconds: 100, artworkUrl: '', positionSeconds: 1 },
           playbackState: 'PAUSED',
@@ -176,4 +177,45 @@ test('dropWebSocket triggers reconnect REGISTER and RESYNC', async () => {
   assert.deepEqual(types.slice(0, 2), [MessageTypes.REGISTER, MessageTypes.RESYNC]);
   const reconnectLog = events.find((e) => e.type === 'log' && /WebSocket interrupted/i.test(e.payload.message));
   assert.ok(reconnectLog);
+});
+
+test('bridge mode status polling does not replay stale playback state', async () => {
+  const timers = createFakeTimers();
+  const events = [];
+  const pod = new SimulatedDevice({
+    baseUrl: '',
+    wsUrl: 'ws://localhost/ws/pixelpod',
+    fetchImpl: async () => makeStatusResponse({ provider: 'youtube-music-bridge' }),
+    WebSocketCtor: FakeWebSocket,
+    timers,
+    heartbeatMs: 10000,
+    pollMs: 10000,
+    reconnectMs: 50,
+    onEvent: (e) => events.push(e)
+  });
+
+  await pod.fetchStatus();
+
+  assert.ok(events.some((e) => e.type === 'statusPayload' && e.payload.provider === 'youtube-music-bridge'));
+  assert.equal(events.filter((e) => e.type === 'state').length, 0);
+});
+
+test('simulated mode status polling still emits playback state', async () => {
+  const timers = createFakeTimers();
+  const events = [];
+  const pod = new SimulatedDevice({
+    baseUrl: '',
+    wsUrl: 'ws://localhost/ws/pixelpod',
+    fetchImpl: async () => makeStatusResponse({ provider: 'simulated' }),
+    WebSocketCtor: FakeWebSocket,
+    timers,
+    heartbeatMs: 10000,
+    pollMs: 10000,
+    reconnectMs: 50,
+    onEvent: (e) => events.push(e)
+  });
+
+  await pod.fetchStatus();
+
+  assert.ok(events.some((e) => e.type === 'state' && e.payload.playbackState === 'PAUSED'));
 });

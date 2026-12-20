@@ -222,7 +222,6 @@ function handlePodEvent(event) {
       store.dispatch({ type: 'server/status', status: 'connected' });
       if (payload && payload.provider) {
         store.dispatch({ type: 'provider/set', provider: payload.provider });
-        pod._providerName = payload.provider;
       }
       if (payload && typeof payload.bridgeConnected === 'boolean') {
         store.dispatch({ type: 'bridge/set', connected: payload.bridgeConnected });
