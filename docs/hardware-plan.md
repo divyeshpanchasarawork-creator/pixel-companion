@@ -52,7 +52,7 @@ Pin defaults are defined in `firmware/esp32/include/config.h`.
 
 ### Display layouts
 
-- ST7735R: header `(4,2,120,12)`, art `(20,16,88,88)`, title `(4,107,120,10)`, artist/equalizer `(4,120,120,10)`, times `(4,132,120,8)`, progress `(4,142,120,4)`, volume `(4,149,120,9)`.
+- ST7735R: header `(4,2,120,12)`, art `(24,16,80,80)`, title `(4,100,120,12)`, artist `(4,121,106,9)`, equalizer `(116,116)`, times `(4,136,120,8)`, progress `(4,143,120,2)`, transient volume overlay `(8,142,112,14)`.
 - SSD1306 compact portrait: rotated 64x128, same hierarchy scaled down, title/artist roll when too long.
 - Studio simulation provides both display options under the virtual pod and defaults to ST7735R.
 - Measure the actual TFT module before cutting an enclosure; listing says PCB 62x38 mm while active area is about 28.03x35.04 mm.

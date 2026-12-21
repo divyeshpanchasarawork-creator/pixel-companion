@@ -46,7 +46,8 @@ function viewModel(appState, podState) {
   const stateLabel = !ready ? 'WAITING'
     : (bridgeRequired && !appState.bridgeConnected ? 'NO BRIDGE'
     : (song.title ? (playing ? 'PLAYING' : 'PAUSED') : 'READY'));
-  return { ready, playing, title, artist, artwork, duration, position, progress, posText, durText, volume, displayMode, viewMode, stateLabel, wifiState, bridgeState, studioState };
+  const volumeOverlay = Number.isFinite(podState.volumeOverlayUntil) && podState.volumeOverlayUntil > Date.now();
+  return { ready, playing, title, artist, artwork, duration, position, progress, posText, durText, volume, volumeOverlay, displayMode, viewMode, stateLabel, wifiState, bridgeState, studioState };
 }
 
 function marqueeMarkup(title, modifier) {
@@ -88,15 +89,39 @@ export function createVirtualPod(initial = {}) {
     viewMode: 'scaled2x',
     lastAction: 'None',
     lastActionAt: 0,
+    volumeOverlayUntil: 0,
     ...initial
   };
+  let overlayTimer = null;
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) fn(getState()); };
   const getState = () => ({ ...state });
-  const set = (patch) => { state = { ...state, ...patch }; emit(); };
+  const set = (patch) => {
+    state = { ...state, ...patch };
+    if (Object.prototype.hasOwnProperty.call(patch, 'volumeOverlayUntil')) {
+      if (overlayTimer) { clearTimeout(overlayTimer); overlayTimer = null; }
+      const delay = Number(state.volumeOverlayUntil) - Date.now();
+      if (delay > 0) {
+        overlayTimer = setTimeout(() => {
+          overlayTimer = null;
+          if (Date.now() >= state.volumeOverlayUntil) emit();
+        }, delay + 20);
+      }
+    }
+    emit();
+  };
   const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   const press = (action) => {
-    set({ lastAction: action, lastActionAt: Date.now() });
+    const now = Date.now();
+    const patch = { lastAction: action, lastActionAt: now };
+    if (action === Actions.VOLUME_UP) {
+      patch.volumePreview = clamp((Number.isFinite(state.volumePreview) ? state.volumePreview : 0) + 5, 0, 100);
+      patch.volumeOverlayUntil = now + 1200;
+    } else if (action === Actions.VOLUME_DOWN) {
+      patch.volumePreview = clamp((Number.isFinite(state.volumePreview) ? state.volumePreview : 0) - 5, 0, 100);
+      patch.volumeOverlayUntil = now + 1200;
+    }
+    set(patch);
     return action;
   };
   return { getState, set, subscribe, press };
@@ -107,6 +132,12 @@ export function renderVirtualPod(root, appState, podState) {
   const isTft = vm.displayMode === 'st7735';
   const raw = vm.viewMode === 'raw';
   const scaled = vm.viewMode === 'scaled2x';
+  const volumeOverlay = `
+        <div class="pod-volume-overlay ${vm.volumeOverlay ? 'is-visible' : ''}" data-pod="volume-overlay" aria-hidden="${vm.volumeOverlay ? 'false' : 'true'}">
+          <span class="pod-volume-overlay-label">VOL</span>
+          <div class="pod-volume-track"><div class="pod-volume-fill" data-pod="volume-fill" style="width:${vm.volume}%"></div></div>
+          <span class="pod-volume-overlay-value" data-pod="volume-value">${vm.volume}%</span>
+        </div>`;
   const screenMarkup = isTft
     ? `
         <div class="pod-tft-art">
@@ -121,7 +152,7 @@ export function renderVirtualPod(root, appState, podState) {
         </div>
         <div class="pod-times pod-tft-times" data-pod="times"><span data-pod="pos">${esc(vm.posText)}</span><span data-pod="duration">${esc(vm.durText)}</span></div>
         <div class="pod-progress pod-tft-progress"><div class="pod-progress-fill" style="width:${vm.progress}%"></div></div>
-        <div class="pod-volume pod-tft-volume"><span>VOL</span><div class="pod-volume-track"><div class="pod-volume-fill" style="width:${vm.volume}%"></div></div></div>
+        ${volumeOverlay}
       `
     : `
         <div class="pod-oled-art"><span>ART</span></div>
@@ -132,7 +163,7 @@ export function renderVirtualPod(root, appState, podState) {
         </div>
         <div class="pod-times pod-oled-times" data-pod="times"><span data-pod="pos">${esc(vm.posText)}</span><span data-pod="duration">${esc(vm.durText)}</span></div>
         <div class="pod-progress pod-oled-progress"><div class="pod-progress-fill" style="width:${vm.progress}%"></div></div>
-        <div class="pod-volume pod-oled-volume"><span>VOL</span><div class="pod-volume-track"><div class="pod-volume-fill" style="width:${vm.volume}%"></div></div></div>
+        ${volumeOverlay}
       `;
 
   root.innerHTML = `
@@ -194,8 +225,14 @@ export function patchVirtualPod(root, appState, podState) {
   setText('[data-pod="duration"]', vm.durText);
   const progress = root.querySelector('.pod-progress-fill');
   if (progress) progress.style.width = `${vm.progress}%`;
-  const volume = root.querySelector('.pod-volume-fill');
-  if (volume) volume.style.width = `${vm.volume}%`;
+  root.querySelectorAll('[data-pod="volume-fill"]').forEach((el) => { el.style.width = `${vm.volume}%`; });
+  const volumeValue = root.querySelector('[data-pod="volume-value"]');
+  if (volumeValue) volumeValue.textContent = `${vm.volume}%`;
+  const overlay = root.querySelector('[data-pod="volume-overlay"]');
+  if (overlay) {
+    overlay.classList.toggle('is-visible', vm.volumeOverlay);
+    overlay.setAttribute('aria-hidden', vm.volumeOverlay ? 'false' : 'true');
+  }
   const play = root.querySelector('[data-pod="play"]');
   if (play) {
     play.textContent = vm.playing ? 'PAUSE' : 'PLAY';

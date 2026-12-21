@@ -15,6 +15,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_ST7735.h>
+#include <Fonts/TomThumb.h>
 #include <JPEGDEC.h>
 #include <RotaryEncoder.h>
 
@@ -122,6 +123,8 @@ static bool displayOk = false;
 static bool statusRefreshPending = false;
 static bool servicesStarted = false;
 static String lastError;
+static unsigned long volumeOverlayUntil = 0;
+static bool volumeOverlayShown = false;
 
 #if defined(PIXELPOD_DISPLAY_ST7735)
 static uint16_t artworkPixels[PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE];
@@ -821,7 +824,12 @@ static bool initDisplay() {
 }
 
 static int displayTextWidth(const String &text) {
-  return text.length() * 6;
+  int16_t x1 = 0;
+  int16_t y1 = 0;
+  uint16_t w = 0;
+  uint16_t h = 0;
+  display.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  return (int)w;
 }
 
 static String formatTimeLocal(int seconds) {
@@ -886,14 +894,12 @@ static void drawStatusIcons(int rightX, int y, bool wifiOn, bool wifiConnecting,
 
 static void drawScrollingText(const String &text, int x, int y, int width) {
   if (text.isEmpty() || width <= 0) return;
-  int maxChars = width / 6;
-  if (maxChars < 1) return;
-  if (text.length() <= (size_t)maxChars) {
+  int textWidth = displayTextWidth(text);
+  if (textWidth <= width) {
     display.setCursor(x, y);
     display.print(text);
     return;
   }
-  int textWidth = displayTextWidth(text);
   int gap = 18;
   int cycle = textWidth + gap;
   int offset = (int)((millis() / 70UL) % (unsigned long)cycle);
@@ -923,6 +929,38 @@ static void drawEqualizer(int x, int y) {
   for (uint8_t i = 0; i < 3; i += 1) {
     display.fillRect(x + i * 3, y + 7 - heights[i], 2, heights[i], color);
   }
+}
+
+static void drawVolumeOverlay() {
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  const int x = 8;
+  const int y = 142;
+  const int w = 112;
+  const int h = 14;
+  display.fillRect(x, y, w, h, POD_COLOR_OFF);
+  display.drawRect(x, y, w, h, POD_COLOR_ON);
+  display.setFont(&TomThumb);
+  display.setCursor(x + 4, y + 10);
+  display.print("VOL");
+  String value = String(playback.volume) + "%";
+  drawRightText(value, x + w - 4, y + 10);
+  display.setFont(NULL);
+  drawBar(x + 24, y + 5, w - 50, 4, playback.volume);
+#else
+  const int x = 1;
+  const int y = 112;
+  const int w = 62;
+  const int h = 14;
+  display.fillRect(x, y, w, h, POD_COLOR_OFF);
+  display.drawRect(x, y, w, h, POD_COLOR_ON);
+  display.setFont(&TomThumb);
+  display.setCursor(x + 3, y + 10);
+  display.print("VOL");
+  String value = String(playback.volume) + "%";
+  drawRightText(value, x + w - 3, y + 10);
+  display.setFont(NULL);
+  drawBar(x + 20, y + 5, w - 38, 3, playback.volume);
+#endif
 }
 
 static int drawPairingToken(int x, int y, int maxChars, int lineHeight) {
@@ -1114,6 +1152,7 @@ static void drawScreen() {
   display.clearDisplay();
   display.setTextColor(POD_COLOR_ON);
   display.setTextSize(1);
+  display.setFont(NULL);
   display.setCursor(4, 2);
 #if defined(PIXELPOD_DISPLAY_ST7735)
   display.print("Pixel Pod");
@@ -1132,6 +1171,7 @@ static void drawScreen() {
 
   bool showNowPlaying = mode == PodMode::READY && playback.hasTrack && (millis() - bootMillis) >= 15000;
   if (!showNowPlaying) {
+    display.setFont(NULL);
     display.setCursor(4, 16);
     display.print(displayClipped(modeName(), (PIXELPOD_DISPLAY_WIDTH - 8) / 6));
 #if defined(PIXELPOD_DISPLAY_ST7735)
@@ -1150,34 +1190,41 @@ static void drawScreen() {
     display.fillRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_OFF);
     display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
     String label = "NO ART";
-    display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 40);
+    display.setFont(NULL);
+    display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 38);
     display.print(label);
   }
+  display.setFont(NULL);
   drawScrollingText(playback.title, 4, 100, 120);
-  drawScrollingText(playback.artist, 4, 115, 106);
-  drawEqualizer(116, 115);
-  display.setCursor(4, 130);
+  display.setFont(&TomThumb);
+  drawScrollingText(playback.artist, 4, 121, 106);
+  drawEqualizer(116, 116);
+  display.setCursor(4, 136);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 130);
-  drawBar(4, 142, 120, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  display.setCursor(4, 150);
-  display.print("VOL");
-  drawBar(28, 151, 96, 5, playback.volume);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 136);
+  display.setFont(NULL);
+  drawBar(4, 143, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  if (volumeOverlayShown && millis() < volumeOverlayUntil) {
+    drawVolumeOverlay();
+  }
 #else
   display.fillRect(12, 18, 40, 40, POD_COLOR_OFF);
   display.drawRect(12, 18, 40, 40, POD_COLOR_MUTED);
+  display.setFont(NULL);
   display.setCursor(22, 34);
   display.print("ART");
   drawScrollingText(playback.title, 2, 60, 60);
-  drawScrollingText(playback.artist, 2, 74, 48);
+  display.setFont(&TomThumb);
+  drawScrollingText(playback.artist, 2, 79, 48);
   drawEqualizer(54, 74);
-  display.setCursor(2, 88);
+  display.setCursor(2, 93);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 88);
-  drawBar(2, 100, 60, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  display.setCursor(2, 112);
-  display.print("VOL");
-  drawBar(25, 113, 37, 5, playback.volume);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 93);
+  display.setFont(NULL);
+  drawBar(2, 100, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  if (volumeOverlayShown && millis() < volumeOverlayUntil) {
+    drawVolumeOverlay();
+  }
 #endif
   display.display();
 }
@@ -1312,6 +1359,8 @@ static void applyVolumeDelta(int delta) {
   playback.volume = clampVolume(playback.volume + delta);
   pendingVolumeDelta += delta;
   lastVolumeSend = 0;
+  volumeOverlayUntil = millis() + 1200;
+  volumeOverlayShown = true;
   drawScreen();
 }
 
@@ -1561,6 +1610,11 @@ void loop() {
 
   if (statusRefreshPending) {
     statusRefreshPending = false;
+    drawScreen();
+  }
+
+  if (volumeOverlayShown && millis() >= volumeOverlayUntil) {
+    volumeOverlayShown = false;
     drawScreen();
   }
 

@@ -36,7 +36,7 @@ test('virtual pod shows current state and hardware action button', () => {
   assert.match(root.innerHTML, /data-vpod="volume-up"/);
   assert.doesNotMatch(root.innerHTML, /data-vpod="power"/);
   assert.doesNotMatch(root.innerHTML, /data-vpod="reset-wifi"/);
-  assert.doesNotMatch(root.innerHTML, />42%</);
+  assert.match(root.innerHTML, /class="pod-volume-overlay " data-pod="volume-overlay" aria-hidden="true"/);
 
   renderVirtualPod(root, appState('PAUSED'), pod.getState());
   assert.match(root.innerHTML, /data-pod="state">PAUSED</);
@@ -101,7 +101,7 @@ test('virtual pod volume buttons send volume commands without wheel changes', ()
   const root = {
     addEventListener(type, fn) { listeners[type] = fn; }
   };
-  const pod = createVirtualPod();
+  const pod = createVirtualPod({ volumePreview: 42 });
   const sent = [];
   bindVirtualPod(root, pod, (action) => sent.push(action));
 
@@ -109,16 +109,20 @@ test('virtual pod volume buttons send volume commands without wheel changes', ()
     const btn = { getAttribute: (name) => (name === 'data-vpod' ? key : null) };
     listeners.click({
       target: {
-        closest: (selector) => (selector === '[data-vpod-display]' ? null : (selector === '[data-vpod]' ? btn : null))
+        closest: (selector) => (selector === '[data-vpod-display]' || selector === '[data-vpod-view]') ? null : (selector === '[data-vpod]' ? btn : null)
       }
     });
   };
 
   click('volume-up');
+  renderVirtualPod(root, appState('PLAYING'), pod.getState());
+  assert.match(root.innerHTML, /class="pod-volume-overlay is-visible"/);
   click('volume-down');
 
   assert.deepEqual(sent, [Actions.VOLUME_UP, Actions.VOLUME_DOWN]);
   assert.equal(listeners.wheel, undefined);
+  assert.equal(pod.getState().volumePreview, 42);
+  assert.equal(pod.getState().volumeOverlayUntil > Date.now(), true);
 });
 
 test('virtual pod shows Wi-Fi bridge and Studio connection symbols', () => {
