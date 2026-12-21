@@ -25,7 +25,9 @@ test('virtual pod shows current state and hardware action button', () => {
   const pod = createVirtualPod();
 
   renderVirtualPod(root, appState('PLAYING'), pod.getState());
-  assert.match(root.innerHTML, />PLAYING</);
+  assert.match(root.innerHTML, /data-pod="state">PLAYING</);
+  assert.match(root.innerHTML, /class="pod-eq is-playing"/);
+  assert.doesNotMatch(root.innerHTML, /pod-screen-state">PLAYING/);
   assert.match(root.innerHTML, /data-vpod="play" aria-label="Pause"[^>]*data-pod="play">PAUSE/);
   assert.match(root.innerHTML, /data-vpod="prev"/);
   assert.match(root.innerHTML, /data-vpod="next"/);
@@ -34,9 +36,11 @@ test('virtual pod shows current state and hardware action button', () => {
   assert.match(root.innerHTML, /data-vpod="volume-up"/);
   assert.doesNotMatch(root.innerHTML, /data-vpod="power"/);
   assert.doesNotMatch(root.innerHTML, /data-vpod="reset-wifi"/);
+  assert.doesNotMatch(root.innerHTML, />42%</);
 
   renderVirtualPod(root, appState('PAUSED'), pod.getState());
-  assert.match(root.innerHTML, />PAUSED</);
+  assert.match(root.innerHTML, /data-pod="state">PAUSED</);
+  assert.match(root.innerHTML, /class="pod-eq "/);
   assert.match(root.innerHTML, /data-vpod="play" aria-label="Play"[^>]*data-pod="play">PLAY/);
 });
 
@@ -130,6 +134,9 @@ test('virtual pod shows Wi-Fi bridge and Studio connection symbols', () => {
   renderVirtualPod(root, { ...base, provider: 'esp32-bridge', bridgeConnected: true }, pod.getState());
   assert.match(root.innerHTML, /pod-icon-bridge is-on/);
 
+  renderVirtualPod(root, { ...base, provider: 'esp32-bridge', bridgeConnected: false, networkAvailable: true }, pod.getState());
+  assert.match(root.innerHTML, /pod-icon-bridge is-connecting/);
+
   renderVirtualPod(root, {
     ...base,
     networkAvailable: false,
@@ -139,4 +146,25 @@ test('virtual pod shows Wi-Fi bridge and Studio connection symbols', () => {
   }, pod.getState());
   assert.match(root.innerHTML, /pod-icon-wifi is-off/);
   assert.match(root.innerHTML, /pod-icon-studio is-off/);
+});
+
+test('virtual pod supports framed and raw 1:1 preview modes', () => {
+  const listeners = {};
+  const root = {
+    innerHTML: '',
+    addEventListener(type, fn) { listeners[type] = fn; }
+  };
+  const pod = createVirtualPod();
+  bindVirtualPod(root, pod, () => {});
+
+  renderVirtualPod(root, appState('PLAYING'), pod.getState());
+  assert.match(root.innerHTML, /data-vpod-view="framed"/);
+  assert.match(root.innerHTML, /data-vpod-view="raw"/);
+  assert.match(root.innerHTML, /class="pod-preview is-framed"/);
+
+  listeners.click({ target: { closest: (selector) => (selector === '[data-vpod-view]' ? { getAttribute: () => 'raw' } : null) } });
+  assert.equal(pod.getState().viewMode, 'raw');
+
+  renderVirtualPod(root, appState('PLAYING'), pod.getState());
+  assert.match(root.innerHTML, /class="pod-preview is-raw"/);
 });

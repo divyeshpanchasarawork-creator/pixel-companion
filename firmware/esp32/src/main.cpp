@@ -844,38 +844,44 @@ static void drawRightText(const String &text, int rightX, int y) {
   display.print(text);
 }
 
-static void drawStatusIcons(int rightX, int y, bool wifiOn, bool wifiWarn, bool bridgeOn, bool studioOn) {
+static void drawStatusIcons(int rightX, int y, bool wifiOn, bool wifiConnecting, bool bridgeOn, bool bridgeConnecting, bool studioOn, bool studioConnecting) {
   const int iconWidth = 5;
   const int gap = 2;
   int x = rightX - (iconWidth * 3 + gap * 2);
   uint16_t active = POD_COLOR_ACCENT;
   uint16_t inactive = POD_COLOR_MUTED;
+  bool blinkOn = ((millis() / 500) % 2) == 0;
 
+  uint16_t wifiColor = wifiOn ? active : ((wifiConnecting && blinkOn) ? active : inactive);
   if (wifiOn) {
-    display.fillRect(x + 1, y + 4, 3, 1, active);
-    display.fillRect(x + 2, y + 5, 1, 2, active);
-    display.fillRect(x, y + 2, 5, 1, active);
-  } else if (wifiWarn) {
-    display.drawRect(x, y + 2, 5, 4, active);
-    display.fillRect(x + 2, y + 3, 1, 2, active);
+    display.fillRect(x + 1, y + 4, 3, 1, wifiColor);
+    display.fillRect(x + 2, y + 5, 1, 2, wifiColor);
+    display.fillRect(x, y + 2, 5, 1, wifiColor);
+  } else if (wifiConnecting) {
+    display.drawRect(x, y + 2, 5, 4, wifiColor);
+    if (blinkOn) display.fillRect(x + 2, y + 4, 1, 1, wifiColor);
   } else {
     display.drawRect(x, y + 2, 5, 4, inactive);
   }
 
   x += iconWidth + gap;
+  uint16_t bridgeColor = bridgeOn ? active : ((bridgeConnecting && blinkOn) ? active : inactive);
   if (bridgeOn) {
     display.fillRect(x, y + 2, 2, 3, active);
     display.fillRect(x + 3, y + 2, 2, 3, active);
     display.fillRect(x + 2, y + 3, 1, 1, active);
   } else {
-    display.drawRect(x, y + 2, 2, 3, inactive);
-    display.drawRect(x + 3, y + 2, 2, 3, inactive);
+    display.drawRect(x, y + 2, 2, 3, bridgeColor);
+    display.drawRect(x + 3, y + 2, 2, 3, bridgeColor);
+    if (bridgeConnecting && blinkOn) display.fillRect(x + 2, y + 3, 1, 1, bridgeColor);
   }
 
   x += iconWidth + gap;
-  display.drawRect(x, y + 1, 5, 4, studioOn ? active : inactive);
+  uint16_t studioColor = studioOn ? active : ((studioConnecting && blinkOn) ? active : inactive);
+  display.drawRect(x, y + 1, 5, 4, studioColor);
   if (studioOn) display.fillRect(x + 1, y + 2, 3, 2, active);
-  display.fillRect(x + 2, y + 6, 1, 1, studioOn ? active : inactive);
+  if (studioConnecting && blinkOn) display.fillRect(x + 1, y + 2, 3, 2, studioColor);
+  display.fillRect(x + 2, y + 6, 1, 1, studioColor);
 }
 
 static void drawScrollingText(const String &text, int x, int y, int width) {
@@ -905,15 +911,17 @@ static void drawBar(int x, int y, int width, int height, int percent) {
 }
 
 static void drawEqualizer(int x, int y) {
-  int heights[3] = { 3, 6, 4 };
+  int heights[3] = { 2, 2, 2 };
+  uint16_t color = POD_COLOR_MUTED;
   if (playback.playbackState == "PLAYING") {
     unsigned long phase = millis() / 260;
     heights[0] = 2 + (phase % 4);
     heights[1] = 2 + ((phase / 2) % 5);
     heights[2] = 2 + ((phase / 3) % 4);
+    color = POD_COLOR_ACCENT;
   }
   for (uint8_t i = 0; i < 3; i += 1) {
-    display.fillRect(x + i * 3, y + 7 - heights[i], 2, heights[i], POD_COLOR_ACCENT);
+    display.fillRect(x + i * 3, y + 7 - heights[i], 2, heights[i], color);
   }
 }
 
@@ -1112,14 +1120,15 @@ static void drawScreen() {
 #else
   display.print("POD");
 #endif
-  drawStatusIcons(
-    PIXELPOD_DISPLAY_WIDTH - 4,
-    2,
-    WiFi.status() == WL_CONNECTED,
-    mode == PodMode::SETUP || mode == PodMode::CONNECTING_WIFI,
-    bridgeConnected,
-    deviceWs.count() > 0
-  );
+  {
+    bool wifiOn = WiFi.status() == WL_CONNECTED;
+    bool wifiConnecting = !wifiOn && (mode == PodMode::SETUP || mode == PodMode::CONNECTING_WIFI);
+    bool bridgeOn = bridgeConnected;
+    bool bridgeConnecting = !bridgeOn && wifiOn && mode == PodMode::READY;
+    bool studioOn = deviceWs.count() > 0;
+    bool studioConnecting = false;
+    drawStatusIcons(PIXELPOD_DISPLAY_WIDTH - 4, 2, wifiOn, wifiConnecting, bridgeOn, bridgeConnecting, studioOn, studioConnecting);
+  }
 
   bool showNowPlaying = mode == PodMode::READY && playback.hasTrack && (millis() - bootMillis) >= 15000;
   if (!showNowPlaying) {
@@ -1135,40 +1144,40 @@ static void drawScreen() {
   }
 
 #if defined(PIXELPOD_DISPLAY_ST7735)
-  display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
   if (artworkValid) {
     display.drawRGBBitmap(PIXELPOD_ART_X, PIXELPOD_ART_Y, artworkPixels, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE);
   } else {
+    display.fillRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_OFF);
+    display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
     String label = "NO ART";
     display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 40);
     display.print(label);
   }
-  drawScrollingText(playback.title, 4, 107, 120);
-  drawScrollingText(playback.artist, 4, 120, 96);
-  drawEqualizer(112, 120);
-  display.setCursor(4, 132);
+  drawScrollingText(playback.title, 4, 108, 120);
+  drawScrollingText(playback.artist, 4, 121, 108);
+  drawEqualizer(116, 121);
+  display.setCursor(4, 133);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 132);
-  drawBar(4, 142, 120, 4, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  display.setCursor(4, 149);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 133);
+  drawBar(4, 144, 120, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  display.setCursor(4, 151);
   display.print("VOL");
-  drawBar(28, 149, 76, 6, playback.volume);
-  drawRightText(String(playback.volume) + "%", 124, 149);
+  drawBar(28, 151, 96, 6, playback.volume);
 #else
+  display.fillRect(12, 18, 40, 40, POD_COLOR_OFF);
   display.drawRect(12, 18, 40, 40, POD_COLOR_MUTED);
   display.setCursor(22, 34);
   display.print("ART");
   drawScrollingText(playback.title, 2, 64, 60);
-  drawScrollingText(playback.artist, 2, 78, 44);
-  drawEqualizer(52, 78);
+  drawScrollingText(playback.artist, 2, 78, 48);
+  drawEqualizer(54, 78);
   display.setCursor(2, 92);
   display.print(formatTimeLocal(playback.positionSeconds));
   drawRightText(formatTimeLocal(playback.durationSeconds), 62, 92);
-  drawBar(2, 102, 60, 4, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  display.setCursor(2, 112);
+  drawBar(2, 103, 60, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  display.setCursor(2, 113);
   display.print("VOL");
-  drawBar(25, 113, 24, 4, playback.volume);
-  drawRightText(String(playback.volume) + "%", 62, 112);
+  drawBar(25, 113, 37, 5, playback.volume);
 #endif
   display.display();
 }

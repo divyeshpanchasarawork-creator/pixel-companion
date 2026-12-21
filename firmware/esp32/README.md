@@ -80,8 +80,8 @@ Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets ar
 ## Notes / limits
 - Pod and computer must be on the same Wi-Fi/network.
 - The Chrome extension is still required (only Chrome can control the YouTube Music tab).
-- Studio simulation offers both portrait displays; use the selector under "Hardware simulation".
+- Studio simulation offers both portrait displays and a `Raw 1:1` view; use the selector under "Hardware simulation".
 - Simulated controls use buttons (Prev, VOL−, Play/Pause, VOL+, Next, encoder press); no swipe/wheel volume gesture.
-- Long titles roll on the device and in the simulator.
-- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 88x88 artwork crop, HTTPS artwork fetch, Wi-Fi/bridge/Studio icons, and physical module measurements before enclosure cuts.
+- Long titles roll on the device and in the simulator. Volume is shown as a bar (no numeric % on the device screen).
+- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 88x88 artwork crop, HTTPS artwork fetch, Wi-Fi/bridge/Studio icon states (connected/connecting/disconnected), and physical module measurements before enclosure cuts.
 - For a real product, use a proper enclosure, protected LiPo, charge circuit/power switch, and production flashing/OTA.
