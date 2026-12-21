@@ -50,8 +50,8 @@ static constexpr uint8_t OLED_HEIGHT = 64;
 #if defined(PIXELPOD_DISPLAY_ST7735)
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 128;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 160;
-static constexpr uint8_t PIXELPOD_ART_SIZE = 80;
-static constexpr uint8_t PIXELPOD_ART_X = 24;
+static constexpr uint8_t PIXELPOD_ART_SIZE = 72;
+static constexpr uint8_t PIXELPOD_ART_X = 28;
 static constexpr uint8_t PIXELPOD_ART_Y = 16;
 #else
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 64;

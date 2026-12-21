@@ -1195,15 +1195,15 @@ static void drawScreen() {
     display.print(label);
   }
   display.setFont(NULL);
-  drawScrollingText(playback.title, 4, 100, 120);
+  drawScrollingText(playback.title, 4, 94, 120);
   display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 4, 121, 106);
-  drawEqualizer(116, 116);
+  drawScrollingText(playback.artist, 4, 120, 106);
+  drawEqualizer(116, 114);
   display.setCursor(4, 136);
   display.print(formatTimeLocal(playback.positionSeconds));
   drawRightText(formatTimeLocal(playback.durationSeconds), 124, 136);
   display.setFont(NULL);
-  drawBar(4, 143, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  drawBar(4, 146, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
   if (volumeOverlayShown && millis() < volumeOverlayUntil) {
     drawVolumeOverlay();
   }
