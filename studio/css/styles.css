@@ -358,9 +358,9 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
 .pod-screen-oled .pod-screen-top { left: 2px; right: 2px; font-size: 7px; }
 .pod-screen-oled .pod-icons { gap: 2px; }
 .pod-screen-oled .pod-icon, .pod-screen-oled .pod-icon svg { width: 8px; height: 7px; }
-.pod-tft-art { position: absolute; top: 16px; left: 28px; width: 72px; height: 72px; border: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: rgba(232,242,223,0.06); }
+.pod-tft-art { position: absolute; top: 18px; left: 30px; width: 68px; height: 68px; border: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: rgba(232,242,223,0.06); }
 .pod-tft-art-img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
-.pod-tft-art-empty { font-size: 8px; letter-spacing: 0.08em; opacity: 0.55; }
+.pod-tft-art-empty { font-size: 7px; letter-spacing: 0.08em; opacity: 0.55; }
 .pod-oled-art { position: absolute; top: 18px; left: 12px; width: 40px; height: 40px; border: 0; display: flex; align-items: center; justify-content: center; font-size: 8px; letter-spacing: 0.08em; background: rgba(23,32,22,0.08); }
 .pod-title-line { position: absolute; overflow: hidden; white-space: nowrap; }
 .pod-tft-title { top: 92px; left: 4px; width: 120px; height: 12px; }
@@ -376,24 +376,24 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
   0%, 12% { transform: translateX(0); }
   100% { transform: translateX(calc(-1 * var(--pod-marquee-distance, 100%))); }
 }
-.pod-tft-artist-row { position: absolute; top: 110px; left: 4px; width: 120px; height: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 6px; line-height: 8px; }
+.pod-tft-artist-row { position: absolute; top: 112px; left: 4px; width: 120px; height: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 6px; line-height: 8px; }
 .pod-oled-artist-row { position: absolute; top: 73px; left: 2px; width: 60px; height: 8px; display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 6px; line-height: 8px; }
-.pod-artist-line { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.66; }
-.pod-eq { display: inline-flex; align-items: flex-end; gap: 1px; height: 7px; flex: 0 0 auto; opacity: 0.45; }
+.pod-artist-line { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.64; }
+.pod-eq { display: inline-flex; align-items: flex-end; gap: 1px; height: 6px; flex: 0 0 auto; opacity: 0.45; }
 .pod-eq.is-playing { opacity: 0.9; }
 .pod-eq i { display: block; width: 2px; height: 2px; background: currentColor; }
 .pod-eq.is-playing i { animation: pod-eq 720ms ease-in-out infinite alternate; }
 .pod-eq.is-playing i:nth-child(2) { animation-delay: 180ms; }
 .pod-eq.is-playing i:nth-child(3) { animation-delay: 360ms; }
-@keyframes pod-eq { from { height: 2px; } to { height: 7px; } }
-.pod-times { position: absolute; left: 4px; right: 4px; display: flex; justify-content: space-between; font-size: 6px; line-height: 7px; font-variant-numeric: tabular-nums; opacity: 0.72; }
+@keyframes pod-eq { from { height: 2px; } to { height: 6px; } }
+.pod-times { position: absolute; left: 4px; right: 4px; display: flex; justify-content: space-between; font-size: 6px; line-height: 7px; font-variant-numeric: tabular-nums; opacity: 0.68; }
 .pod-screen-oled .pod-times { left: 2px; right: 2px; font-size: 6px; line-height: 7px; }
-.pod-tft-times { top: 124px; }
+.pod-tft-times { top: 126px; }
 .pod-oled-times { top: 84px; }
 .pod-progress { position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 999px; overflow: hidden; background: rgba(23,32,22,0.22); }
 .pod-screen-tft .pod-progress { background: rgba(232,242,223,0.20); }
 .pod-progress-fill { height: 100%; background: currentColor; width: 0%; }
-.pod-tft-progress { top: 138px; }
+.pod-tft-progress { top: 142px; }
 .pod-oled-progress { top: 96px; left: 2px; right: 2px; }
 .pod-volume-track { flex: 1; height: 3px; border-radius: 999px; overflow: hidden; background: rgba(23,32,22,0.24); }
 .pod-screen-tft .pod-volume-track { background: rgba(232,242,223,0.22); }

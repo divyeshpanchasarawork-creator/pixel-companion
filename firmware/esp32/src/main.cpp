@@ -1197,13 +1197,13 @@ static void drawScreen() {
   display.setFont(NULL);
   drawScrollingText(playback.title, 4, 92, 120);
   display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 4, 116, 106);
-  drawEqualizer(116, 110);
-  display.setCursor(4, 130);
+  drawScrollingText(playback.artist, 4, 118, 106);
+  drawEqualizer(116, 112);
+  display.setCursor(4, 132);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 130);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 132);
   display.setFont(NULL);
-  drawBar(4, 138, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  drawBar(4, 142, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
   if (volumeOverlayShown && millis() < volumeOverlayUntil) {
     drawVolumeOverlay();
   }
