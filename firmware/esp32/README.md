@@ -20,6 +20,7 @@ No terminal needed after flash.
 - Supports two portrait display builds: ST7735R 128x160 TFT (default) and rotated SSD1306 64x128 OLED.
 - ST7735R build fetches allowed YouTube/Google CDN album art over HTTPS, crops it to 88x88, and falls back to a placeholder.
 - Routes button/encoder actions through the same command path on both display builds.
+- Shows Wi-Fi, bridge, and Studio connection symbols on both display builds and in Studio simulation.
 
 Static Studio assets are copied into `data/studio/` and uploaded to LittleFS separately from firmware.
 
@@ -80,6 +81,7 @@ Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets ar
 - Pod and computer must be on the same Wi-Fi/network.
 - The Chrome extension is still required (only Chrome can control the YouTube Music tab).
 - Studio simulation offers both portrait displays; use the selector under "Hardware simulation".
+- Simulated controls use buttons (Prev, VOL−, Play/Pause, VOL+, Next, encoder press); no swipe/wheel volume gesture.
 - Long titles roll on the device and in the simulator.
-- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 88x88 artwork crop, HTTPS artwork fetch, and physical module measurements before enclosure cuts.
+- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 88x88 artwork crop, HTTPS artwork fetch, Wi-Fi/bridge/Studio icons, and physical module measurements before enclosure cuts.
 - For a real product, use a proper enclosure, protected LiPo, charge circuit/power switch, and production flashing/OTA.

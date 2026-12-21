@@ -17,6 +17,12 @@ function viewModel(appState, podState) {
   const bridgeRequired = appState.provider === 'youtube-music-bridge' || appState.provider === 'esp32-bridge';
   const bridgeOk = !bridgeRequired || appState.bridgeConnected;
   const ready = appState.serverConnection === 'connected' && bridgeOk;
+  const wifiState = appState.networkAvailable === true ? 'on' : 'off';
+  const bridgeState = !bridgeRequired ? 'na' : (appState.bridgeConnected ? 'on' : 'off');
+  const studioConnected = appState.wsConnection === 'connected'
+    || appState.serverConnection === 'connected'
+    || Boolean(appState.device && appState.device.state === 'CONNECTED');
+  const studioState = studioConnected ? 'on' : 'off';
   const volume = Math.round(clamp(Number.isFinite(podState.volumePreview) ? podState.volumePreview : (Number.isFinite(np.volume) ? np.volume : 0), 0, 100));
   const playing = np.playbackState === 'PLAYING';
   const title = song.title || (ready ? 'Waiting for track' : 'Not ready');
@@ -31,7 +37,7 @@ function viewModel(appState, podState) {
   const stateLabel = !ready ? 'WAITING'
     : (bridgeRequired && !appState.bridgeConnected ? 'NO BRIDGE'
     : (song.title ? (playing ? 'PLAYING' : 'PAUSED') : 'READY'));
-  return { ready, playing, title, artist, artwork, duration, position, progress, posText, durText, volume, displayMode, stateLabel };
+  return { ready, playing, title, artist, artwork, duration, position, progress, posText, durText, volume, displayMode, stateLabel, wifiState, bridgeState, studioState };
 }
 
 function marqueeMarkup(title, modifier) {
@@ -40,6 +46,27 @@ function marqueeMarkup(title, modifier) {
 
 function equalizerMarkup() {
   return '<span class="pod-eq" aria-hidden="true"><i></i><i></i><i></i></span>';
+}
+
+function connectionIconMarkup(kind, state, label) {
+  const shape = {
+    wifi: '<path d="M1 3.1Q5 -0.2 9 3.1M2.4 4.7Q5 2.2 7.6 4.7M4 6.1 5 7.1 6 6.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>',
+    bridge: '<path d="M1 4h2M7 4h2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="3.7" cy="4" r="1.7" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="6.3" cy="4" r="1.7" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+    studio: '<rect x="1" y="1" width="8" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 7h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>'
+  }[kind];
+  return `<span class="pod-icon pod-icon-${kind} is-${state}" role="img" aria-label="${esc(label)}"><svg viewBox="0 0 10 8" width="10" height="8" aria-hidden="true">${shape}</svg></span>`;
+}
+
+function connectionIconsMarkup(vm, modifier = '') {
+  const states = { wifi: vm.wifiState, bridge: vm.bridgeState, studio: vm.studioState };
+  const readable = (state) => state === 'on' ? 'connected' : state === 'warn' ? 'limited' : state === 'na' ? 'not used' : 'disconnected';
+  const icons = Object.entries(states)
+    .map(([kind, state]) => connectionIconMarkup(kind, state, `${kind} ${readable(state)}`))
+    .join('');
+  const summary = Object.entries(states)
+    .map(([kind, state]) => `${kind} ${readable(state)}`)
+    .join(', ');
+  return `<span class="pod-icons ${modifier}" data-pod="icons" role="group" aria-label="${esc(summary)}">${icons}</span>`;
 }
 
 export function createVirtualPod(initial = {}) {
@@ -100,7 +127,10 @@ export function renderVirtualPod(root, appState, podState) {
           <span class="summary-label">Hardware simulation</span>
           <div class="virtual-pod-title">Pixel Pod</div>
         </div>
-        <span class="virtual-pod-status ${vm.ready ? 'good' : ''}" data-pod="state">${esc(vm.stateLabel)}</span>
+        <div class="virtual-pod-head-meta">
+          ${connectionIconsMarkup(vm, 'pod-icons-card')}
+          <span class="virtual-pod-status ${vm.ready ? 'good' : ''}" data-pod="state">${esc(vm.stateLabel)}</span>
+        </div>
       </div>
 
       <div class="pod-display-picker" role="group" aria-label="Display simulation">
@@ -109,13 +139,21 @@ export function renderVirtualPod(root, appState, podState) {
       </div>
 
       <div class="pod-screen ${isTft ? 'pod-screen-tft' : 'pod-screen-oled'}" data-testid="virtual-oled" data-display="${vm.displayMode}">
-        <div class="pod-screen-top"><span>Pixel Pod</span><span data-pod="screen-state">${esc(vm.stateLabel)}</span></div>
+        <div class="pod-screen-top">
+          <span>POD</span>
+          <span class="pod-screen-meta">
+            <span data-pod="screen-state">${esc(vm.stateLabel)}</span>
+            ${connectionIconsMarkup(vm, 'pod-icons-screen')}
+          </span>
+        </div>
         ${screenMarkup}
       </div>
 
       <div class="pod-hardware" aria-label="Simulated hardware controls">
         <button class="hw-btn" type="button" data-vpod="prev">PREV</button>
+        <button class="hw-btn hw-btn-volume" type="button" data-vpod="volume-down" aria-label="Volume down">VOL−</button>
         <button class="hw-btn hw-btn-main" type="button" data-vpod="play" aria-label="${vm.playing ? 'Pause' : 'Play'}" data-pod="play">${vm.playing ? 'PAUSE' : 'PLAY'}</button>
+        <button class="hw-btn hw-btn-volume" type="button" data-vpod="volume-up" aria-label="Volume up">VOL+</button>
         <button class="hw-btn" type="button" data-vpod="next">NEXT</button>
         <button class="hw-btn hw-btn-encoder" type="button" data-vpod="encoder-press" aria-label="Encoder press (play/pause)">ENC <small>press</small></button>
       </div>
@@ -124,7 +162,7 @@ export function renderVirtualPod(root, appState, podState) {
 }
 
 export function patchVirtualPod(root, appState, podState) {
-  if (!root || typeof root.querySelector !== 'function') return;
+  if (!root || typeof root.querySelector !== 'function' || typeof root.querySelectorAll !== 'function') return;
   const vm = viewModel(appState, podState);
   const setText = (selector, text) => {
     const el = root.querySelector(selector);
@@ -144,6 +182,17 @@ export function patchVirtualPod(root, appState, podState) {
     play.textContent = vm.playing ? 'PAUSE' : 'PLAY';
     play.setAttribute('aria-label', vm.playing ? 'Pause' : 'Play');
   }
+  root.querySelectorAll('[data-pod="icons"]').forEach((icons) => {
+    const states = { wifi: vm.wifiState, bridge: vm.bridgeState, studio: vm.studioState };
+    const readable = (state) => state === 'on' ? 'connected' : state === 'warn' ? 'limited' : state === 'na' ? 'not used' : 'disconnected';
+    icons.setAttribute('aria-label', Object.entries(states).map(([kind, state]) => `${kind} ${readable(state)}`).join(', '));
+    Object.entries(states).forEach(([kind, state]) => {
+      const icon = icons.querySelector(`.pod-icon-${kind}`);
+      if (!icon) return;
+      icon.className = `pod-icon pod-icon-${kind} is-${state}`;
+      icon.setAttribute('aria-label', `${kind} ${readable(state)}`);
+    });
+  });
 }
 
 export function bindVirtualPod(root, pod, onCommand) {
@@ -162,17 +211,10 @@ export function bindVirtualPod(root, pod, onCommand) {
     if (!btn) return;
     const key = btn.getAttribute('data-vpod');
     if (key === 'prev') fire(Actions.PREVIOUS);
+    else if (key === 'volume-down') fire(Actions.VOLUME_DOWN);
     else if (key === 'play') fire(Actions.TOGGLE_PLAY);
+    else if (key === 'volume-up') fire(Actions.VOLUME_UP);
     else if (key === 'next') fire(Actions.NEXT);
     else if (key === 'encoder-press') fire(Actions.TOGGLE_PLAY);
   });
-  root.addEventListener('wheel', (e) => {
-    if (!e.target.closest('.pod-screen') && !e.target.closest('.hw-btn-encoder')) return;
-    e.preventDefault();
-    const action = e.deltaY < 0 ? Actions.VOLUME_UP : Actions.VOLUME_DOWN;
-    const current = pod.getState().volumePreview;
-    const base = Number.isFinite(current) ? current : 50;
-    pod.set({ volumePreview: clamp(base + (action === Actions.VOLUME_UP ? 5 : -5), 0, 100) });
-    fire(action);
-  }, { passive: false });
 }

@@ -119,6 +119,7 @@ static unsigned long lastEncoderPos = 0;
 static unsigned long lastVolumeSend = 0;
 static long pendingVolumeDelta = 0;
 static bool displayOk = false;
+static bool statusRefreshPending = false;
 static bool servicesStarted = false;
 static String lastError;
 
@@ -843,6 +844,40 @@ static void drawRightText(const String &text, int rightX, int y) {
   display.print(text);
 }
 
+static void drawStatusIcons(int rightX, int y, bool wifiOn, bool wifiWarn, bool bridgeOn, bool studioOn) {
+  const int iconWidth = 5;
+  const int gap = 2;
+  int x = rightX - (iconWidth * 3 + gap * 2);
+  uint16_t active = POD_COLOR_ACCENT;
+  uint16_t inactive = POD_COLOR_MUTED;
+
+  if (wifiOn) {
+    display.fillRect(x + 1, y + 4, 3, 1, active);
+    display.fillRect(x + 2, y + 5, 1, 2, active);
+    display.fillRect(x, y + 2, 5, 1, active);
+  } else if (wifiWarn) {
+    display.drawRect(x, y + 2, 5, 4, active);
+    display.fillRect(x + 2, y + 3, 1, 2, active);
+  } else {
+    display.drawRect(x, y + 2, 5, 4, inactive);
+  }
+
+  x += iconWidth + gap;
+  if (bridgeOn) {
+    display.fillRect(x, y + 2, 2, 3, active);
+    display.fillRect(x + 3, y + 2, 2, 3, active);
+    display.fillRect(x + 2, y + 3, 1, 1, active);
+  } else {
+    display.drawRect(x, y + 2, 2, 3, inactive);
+    display.drawRect(x + 3, y + 2, 2, 3, inactive);
+  }
+
+  x += iconWidth + gap;
+  display.drawRect(x, y + 1, 5, 4, studioOn ? active : inactive);
+  if (studioOn) display.fillRect(x + 1, y + 2, 3, 2, active);
+  display.fillRect(x + 2, y + 6, 1, 1, studioOn ? active : inactive);
+}
+
 static void drawScrollingText(const String &text, int x, int y, int width) {
   if (text.isEmpty() || width <= 0) return;
   int maxChars = width / 6;
@@ -1072,8 +1107,19 @@ static void drawScreen() {
   display.setTextColor(POD_COLOR_ON);
   display.setTextSize(1);
   display.setCursor(4, 2);
+#if defined(PIXELPOD_DISPLAY_ST7735)
   display.print("Pixel Pod");
-  drawRightText(bridgeConnected ? "WS" : "--", PIXELPOD_DISPLAY_WIDTH - 4, 2);
+#else
+  display.print("POD");
+#endif
+  drawStatusIcons(
+    PIXELPOD_DISPLAY_WIDTH - 4,
+    2,
+    WiFi.status() == WL_CONNECTED,
+    mode == PodMode::SETUP || mode == PodMode::CONNECTING_WIFI,
+    bridgeConnected,
+    deviceWs.count() > 0
+  );
 
   bool showNowPlaying = mode == PodMode::READY && playback.hasTrack && (millis() - bootMillis) >= 15000;
   if (!showNowPlaying) {
@@ -1366,8 +1412,12 @@ void setup() {
     return isSameOriginRequest(request, true);
   });
   deviceWs.onEvent([](AsyncWebSocket *ws, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
-    if (type == WS_EVT_DISCONNECT) {
+    if (type == WS_EVT_CONNECT) {
       deviceLastSeen = millis();
+      statusRefreshPending = true;
+    } else if (type == WS_EVT_DISCONNECT) {
+      deviceLastSeen = millis();
+      statusRefreshPending = true;
     } else if (type == WS_EVT_DATA) {
       AwsFrameInfo *info = (AwsFrameInfo*)arg;
       if (!info->final || info->index != 0 || info->opcode != WS_TEXT) return;
@@ -1498,6 +1548,11 @@ void loop() {
         lastWifiAttempt = millis();
       }
     }
+  }
+
+  if (statusRefreshPending) {
+    statusRefreshPending = false;
+    drawScreen();
   }
 
   if (millis() - lastUi > UI_TICK_MS) {

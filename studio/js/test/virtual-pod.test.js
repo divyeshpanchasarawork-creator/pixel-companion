@@ -14,6 +14,8 @@ function appState(playbackState) {
     provider: 'simulated',
     bridgeConnected: false,
     serverConnection: 'connected',
+    wsConnection: 'connected',
+    device: { state: 'CONNECTED' },
     networkAvailable: true
   };
 }
@@ -28,6 +30,8 @@ test('virtual pod shows current state and hardware action button', () => {
   assert.match(root.innerHTML, /data-vpod="prev"/);
   assert.match(root.innerHTML, /data-vpod="next"/);
   assert.match(root.innerHTML, /data-vpod="encoder-press"/);
+  assert.match(root.innerHTML, /data-vpod="volume-down"/);
+  assert.match(root.innerHTML, /data-vpod="volume-up"/);
   assert.doesNotMatch(root.innerHTML, /data-vpod="power"/);
   assert.doesNotMatch(root.innerHTML, /data-vpod="reset-wifi"/);
 
@@ -86,4 +90,53 @@ test('display selector switches display without sending a hardware command', () 
 
   assert.deepEqual(sent, []);
   assert.equal(pod.getState().displayMode, 'ssd1306');
+});
+
+test('virtual pod volume buttons send volume commands without wheel changes', () => {
+  const listeners = {};
+  const root = {
+    addEventListener(type, fn) { listeners[type] = fn; }
+  };
+  const pod = createVirtualPod();
+  const sent = [];
+  bindVirtualPod(root, pod, (action) => sent.push(action));
+
+  const click = (key) => {
+    const btn = { getAttribute: (name) => (name === 'data-vpod' ? key : null) };
+    listeners.click({
+      target: {
+        closest: (selector) => (selector === '[data-vpod-display]' ? null : (selector === '[data-vpod]' ? btn : null))
+      }
+    });
+  };
+
+  click('volume-up');
+  click('volume-down');
+
+  assert.deepEqual(sent, [Actions.VOLUME_UP, Actions.VOLUME_DOWN]);
+  assert.equal(listeners.wheel, undefined);
+});
+
+test('virtual pod shows Wi-Fi bridge and Studio connection symbols', () => {
+  const root = { innerHTML: '' };
+  const pod = createVirtualPod();
+  const base = appState('PLAYING');
+
+  renderVirtualPod(root, base, pod.getState());
+  assert.match(root.innerHTML, /pod-icon-wifi is-on/);
+  assert.match(root.innerHTML, /pod-icon-bridge is-na/);
+  assert.match(root.innerHTML, /pod-icon-studio is-on/);
+
+  renderVirtualPod(root, { ...base, provider: 'esp32-bridge', bridgeConnected: true }, pod.getState());
+  assert.match(root.innerHTML, /pod-icon-bridge is-on/);
+
+  renderVirtualPod(root, {
+    ...base,
+    networkAvailable: false,
+    serverConnection: 'disconnected',
+    wsConnection: 'disconnected',
+    device: { state: 'DISCONNECTED' }
+  }, pod.getState());
+  assert.match(root.innerHTML, /pod-icon-wifi is-off/);
+  assert.match(root.innerHTML, /pod-icon-studio is-off/);
 });
