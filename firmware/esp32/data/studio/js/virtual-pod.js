@@ -42,7 +42,7 @@ function viewModel(appState, podState) {
   const posText = `${Math.floor(position / 60)}:${String(Math.floor(position % 60)).padStart(2, '0')}`;
   const durText = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}`;
   const displayMode = podState.displayMode === 'ssd1306' ? 'ssd1306' : 'st7735';
-  const viewMode = podState.viewMode === 'raw' ? 'raw' : 'framed';
+  const viewMode = podState.viewMode === 'raw' ? 'raw' : 'scaled2x';
   const stateLabel = !ready ? 'WAITING'
     : (bridgeRequired && !appState.bridgeConnected ? 'NO BRIDGE'
     : (song.title ? (playing ? 'PLAYING' : 'PAUSED') : 'READY'));
@@ -85,7 +85,7 @@ export function createVirtualPod(initial = {}) {
   let state = {
     volumePreview: null,
     displayMode: 'st7735',
-    viewMode: 'framed',
+    viewMode: 'scaled2x',
     lastAction: 'None',
     lastActionAt: 0,
     ...initial
@@ -106,6 +106,7 @@ export function renderVirtualPod(root, appState, podState) {
   const vm = viewModel(appState, podState);
   const isTft = vm.displayMode === 'st7735';
   const raw = vm.viewMode === 'raw';
+  const scaled = vm.viewMode === 'scaled2x';
   const screenMarkup = isTft
     ? `
         <div class="pod-tft-art">
@@ -151,11 +152,11 @@ export function renderVirtualPod(root, appState, podState) {
         <button class="pod-display-btn ${isTft ? 'is-active' : ''}" type="button" data-vpod-display="st7735" aria-pressed="${isTft}">TFT 128×160</button>
         <button class="pod-display-btn ${!isTft ? 'is-active' : ''}" type="button" data-vpod-display="ssd1306" aria-pressed="${!isTft}">OLED 64×128</button>
         <span class="pod-picker-sep" aria-hidden="true"></span>
-        <button class="pod-display-btn ${!raw ? 'is-active' : ''}" type="button" data-vpod-view="framed" aria-pressed="${!raw}">Studio</button>
+        <button class="pod-display-btn ${scaled ? 'is-active' : ''}" type="button" data-vpod-view="scaled2x" aria-pressed="${scaled}">Scaled 2x</button>
         <button class="pod-display-btn ${raw ? 'is-active' : ''}" type="button" data-vpod-view="raw" aria-pressed="${raw}">Raw 1:1</button>
       </div>
 
-      <div class="pod-preview ${raw ? 'is-raw' : 'is-framed'}">
+      <div class="pod-preview ${raw ? 'is-raw' : 'is-scaled2x'}">
         <div class="pod-screen ${isTft ? 'pod-screen-tft' : 'pod-screen-oled'}" data-testid="virtual-oled" data-display="${vm.displayMode}">
           <div class="pod-screen-top">
             <span class="pod-brand">POD</span>
@@ -227,7 +228,7 @@ export function bindVirtualPod(root, pod, onCommand) {
     const view = e.target.closest('[data-vpod-view]');
     if (view) {
       const mode = view.getAttribute('data-vpod-view');
-      pod.set({ viewMode: mode === 'raw' ? 'raw' : 'framed' });
+      pod.set({ viewMode: mode === 'raw' ? 'raw' : 'scaled2x' });
       return;
     }
     const btn = e.target.closest('[data-vpod]');

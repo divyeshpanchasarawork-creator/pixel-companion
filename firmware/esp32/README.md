@@ -18,7 +18,7 @@ No terminal needed after flash.
 - Hosts device API/WebSocket for Studio (`/api/v1/*`, `/ws/pixelpod`).
 - Requires a pairing token in `BRIDGE_HELLO`; token is generated on first boot and shown on the setup page and display.
 - Supports two portrait display builds: ST7735R 128x160 TFT (default) and rotated SSD1306 64x128 OLED.
-- ST7735R build fetches allowed YouTube/Google CDN album art over HTTPS, crops it to 88x88, and falls back to a placeholder.
+- ST7735R build fetches allowed YouTube/Google CDN album art over HTTPS, center-crops it to 80x80, and falls back to a placeholder.
 - Routes button/encoder actions through the same command path on both display builds.
 - Shows Wi-Fi, bridge, and Studio connection symbols on both display builds and in Studio simulation.
 
@@ -83,5 +83,5 @@ Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets ar
 - Studio simulation offers both portrait displays and a `Raw 1:1` view; use the selector under "Hardware simulation".
 - Simulated controls use buttons (Prev, VOL−, Play/Pause, VOL+, Next, encoder press); no swipe/wheel volume gesture.
 - Long titles roll on the device and in the simulator. Volume is shown as a bar (no numeric % on the device screen).
-- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 88x88 artwork crop, HTTPS artwork fetch, Wi-Fi/bridge/Studio icon states (connected/connecting/disconnected), and physical module measurements before enclosure cuts.
+- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 80x80 artwork crop, HTTPS artwork fetch, no title/artist overlap at 128x160, Scaled 2x/Raw 1:1 Studio previews, Wi-Fi/bridge/Studio icon states (connected/connecting/disconnected), and physical module measurements before enclosure cuts.
 - For a real product, use a proper enclosure, protected LiPo, charge circuit/power switch, and production flashing/OTA.

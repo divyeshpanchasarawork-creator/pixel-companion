@@ -148,7 +148,7 @@ test('virtual pod shows Wi-Fi bridge and Studio connection symbols', () => {
   assert.match(root.innerHTML, /pod-icon-studio is-off/);
 });
 
-test('virtual pod supports framed and raw 1:1 preview modes', () => {
+test('virtual pod supports scaled 2x and raw 1:1 preview modes', () => {
   const listeners = {};
   const root = {
     innerHTML: '',
@@ -158,9 +158,9 @@ test('virtual pod supports framed and raw 1:1 preview modes', () => {
   bindVirtualPod(root, pod, () => {});
 
   renderVirtualPod(root, appState('PLAYING'), pod.getState());
-  assert.match(root.innerHTML, /data-vpod-view="framed"/);
+  assert.match(root.innerHTML, /data-vpod-view="scaled2x"/);
   assert.match(root.innerHTML, /data-vpod-view="raw"/);
-  assert.match(root.innerHTML, /class="pod-preview is-framed"/);
+  assert.match(root.innerHTML, /class="pod-preview is-scaled2x"/);
 
   listeners.click({ target: { closest: (selector) => (selector === '[data-vpod-view]' ? { getAttribute: () => 'raw' } : null) } });
   assert.equal(pod.getState().viewMode, 'raw');

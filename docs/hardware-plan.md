@@ -29,7 +29,7 @@ Pixel Pod is an ESP32 device that owns the local runtime.
 - Command router: Studio, REST, physical buttons, encoder all produce the same command envelope.
 - Observed-state cache: apply only bridge-observed playback state (ACK is not playback truth).
 - Portrait display UI, buttons/encoder UI, and local controls.
-- ST7735R build fetches allowed YouTube/Google CDN album art over pinned HTTPS trust anchors and crops it to 88x88.
+- ST7735R build fetches allowed YouTube/Google CDN album art over pinned HTTPS trust anchors and center-crops it to 80x80.
 
 ## Command/state model
 
@@ -43,7 +43,7 @@ Pixel Pod is an ESP32 device that owns the local runtime.
 
 - MCU: ESP32-S3 DevKitC or ESP32-WROOM-32 dev board.
 - Displays: both are supported in portrait orientation.
-  - Default: Robocraze 1.8" ST7735R TFT, 128x160, SPI, real album art cropped to 88x88.
+  - Default: Robocraze 1.8" ST7735R TFT, 128x160, SPI, real album art center-cropped to 80x80.
   - Alternate: SSD1306 128x64 OLED, I2C, rotated to 64x128 portrait, no art decode.
 - Inputs: 3 buttons (Prev/Play/Next) + rotary encoder with press.
 - Power: USB 5V for dev; product path needs enclosure + protected LiPo/charge/power switch.

@@ -1153,29 +1153,29 @@ static void drawScreen() {
     display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 40);
     display.print(label);
   }
-  drawScrollingText(playback.title, 4, 106, 120);
-  drawScrollingText(playback.artist, 4, 121, 106);
-  drawEqualizer(116, 121);
-  display.setCursor(4, 134);
+  drawScrollingText(playback.title, 4, 100, 120);
+  drawScrollingText(playback.artist, 4, 115, 106);
+  drawEqualizer(116, 115);
+  display.setCursor(4, 130);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 134);
-  drawBar(4, 145, 120, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  display.setCursor(4, 152);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 130);
+  drawBar(4, 142, 120, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  display.setCursor(4, 150);
   display.print("VOL");
-  drawBar(28, 152, 96, 5, playback.volume);
+  drawBar(28, 151, 96, 5, playback.volume);
 #else
   display.fillRect(12, 18, 40, 40, POD_COLOR_OFF);
   display.drawRect(12, 18, 40, 40, POD_COLOR_MUTED);
   display.setCursor(22, 34);
   display.print("ART");
-  drawScrollingText(playback.title, 2, 62, 60);
-  drawScrollingText(playback.artist, 2, 76, 48);
-  drawEqualizer(54, 76);
-  display.setCursor(2, 90);
+  drawScrollingText(playback.title, 2, 60, 60);
+  drawScrollingText(playback.artist, 2, 74, 48);
+  drawEqualizer(54, 74);
+  display.setCursor(2, 88);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 90);
-  drawBar(2, 102, 60, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  display.setCursor(2, 113);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 88);
+  drawBar(2, 100, 60, 3, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  display.setCursor(2, 112);
   display.print("VOL");
   drawBar(25, 113, 37, 5, playback.volume);
 #endif
