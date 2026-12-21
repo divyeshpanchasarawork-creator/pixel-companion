@@ -1195,15 +1195,15 @@ static void drawScreen() {
     display.print(label);
   }
   display.setFont(NULL);
-  drawScrollingText(playback.title, 4, 94, 120);
+  drawScrollingText(playback.title, 4, 92, 120);
   display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 4, 120, 106);
-  drawEqualizer(116, 114);
-  display.setCursor(4, 136);
+  drawScrollingText(playback.artist, 4, 116, 106);
+  drawEqualizer(116, 110);
+  display.setCursor(4, 130);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 136);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 130);
   display.setFont(NULL);
-  drawBar(4, 146, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  drawBar(4, 138, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
   if (volumeOverlayShown && millis() < volumeOverlayUntil) {
     drawVolumeOverlay();
   }
@@ -1215,13 +1215,13 @@ static void drawScreen() {
   display.print("ART");
   drawScrollingText(playback.title, 2, 60, 60);
   display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 2, 79, 48);
-  drawEqualizer(54, 74);
-  display.setCursor(2, 93);
+  drawScrollingText(playback.artist, 2, 78, 48);
+  drawEqualizer(54, 73);
+  display.setCursor(2, 91);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 93);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 91);
   display.setFont(NULL);
-  drawBar(2, 100, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  drawBar(2, 98, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
   if (volumeOverlayShown && millis() < volumeOverlayUntil) {
     drawVolumeOverlay();
   }
