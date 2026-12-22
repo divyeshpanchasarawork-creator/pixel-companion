@@ -44,7 +44,7 @@ test('virtual pod shows current state and hardware action button', () => {
   assert.match(root.innerHTML, /data-vpod="play" aria-label="Play"[^>]*data-pod="play">PLAY/);
 });
 
-test('virtual pod offers both portrait displays and keeps long titles rollable', () => {
+test('virtual pod offers both portrait displays and keeps long text rollable', () => {
   const root = { innerHTML: '' };
   const pod = createVirtualPod();
 
@@ -54,6 +54,8 @@ test('virtual pod offers both portrait displays and keeps long titles rollable',
   assert.match(root.innerHTML, /data-vpod-display="st7735"/);
   assert.match(root.innerHTML, /data-vpod-display="ssd1306"/);
   assert.match(root.innerHTML, /class="pod-title-line pod-tft-title"/);
+  assert.match(root.innerHTML, /class="pod-artist-line" data-pod="artist-line"/);
+  assert.match(root.innerHTML, /class="pod-artist-track"/);
   assert.doesNotMatch(root.innerHTML, /Younger And Hotter Than Me<\/div>/);
 
   pod.set({ displayMode: 'ssd1306' });

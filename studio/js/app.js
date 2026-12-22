@@ -119,22 +119,28 @@ function scheduleMarqueeRemeasure() {
 
 function syncPodMarquee() {
   if (!virtualPodRoot) return;
-  const line = virtualPodRoot.querySelector('.pod-title-line');
-  const first = virtualPodRoot.querySelector('.pod-title-text:not(.pod-title-copy)');
-  if (!line || !first) return;
-  line.classList.remove('is-marquee');
-  line.style.removeProperty('--pod-marquee-distance');
-  line.style.removeProperty('--pod-marquee-duration');
-  const lineWidth = line.clientWidth;
-  const titleWidth = Math.ceil(first.getBoundingClientRect().width || first.scrollWidth || 0);
-  const overflow = titleWidth - lineWidth;
-  if (overflow <= 6 || lineWidth <= 0) return;
-  const gap = 16;
-  const distance = titleWidth + gap;
-  const duration = Math.max(8, Math.min(24, distance / 16));
-  line.style.setProperty('--pod-marquee-distance', `${distance}px`);
-  line.style.setProperty('--pod-marquee-duration', `${duration}s`);
-  line.classList.add('is-marquee');
+  const items = [
+    { selector: '.pod-title-line', textSelector: '.pod-title-text:not(.pod-title-copy)', distanceVar: '--pod-marquee-distance', durationVar: '--pod-marquee-duration' },
+    { selector: '.pod-artist-line', textSelector: '.pod-artist-text:not(.pod-artist-copy)', distanceVar: '--pod-marquee-distance', durationVar: '--pod-marquee-duration' }
+  ];
+  for (const item of items) {
+    const line = virtualPodRoot.querySelector(item.selector);
+    const first = line && line.querySelector(item.textSelector);
+    if (!line || !first) continue;
+    line.classList.remove('is-marquee');
+    line.style.removeProperty(item.distanceVar);
+    line.style.removeProperty(item.durationVar);
+    const lineWidth = line.clientWidth;
+    const textWidth = Math.ceil(first.getBoundingClientRect().width || first.scrollWidth || 0);
+    const overflow = textWidth - lineWidth;
+    if (overflow <= 6 || lineWidth <= 0) continue;
+    const gap = 16;
+    const distance = textWidth + gap;
+    const duration = Math.max(8, Math.min(24, distance / 16));
+    line.style.setProperty(item.distanceVar, `${distance}px`);
+    line.style.setProperty(item.durationVar, `${duration}s`);
+    line.classList.add('is-marquee');
+  }
 }
 
 let podMarqueeFrame = 0;

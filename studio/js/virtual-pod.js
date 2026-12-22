@@ -54,6 +54,10 @@ function marqueeMarkup(title, modifier) {
   return `<div class="pod-title-line ${modifier}" data-pod="title-line"><div class="pod-title-track"><span class="pod-title-text">${esc(title)}</span><span class="pod-title-text pod-title-copy" aria-hidden="true">${esc(title)}</span></div></div>`;
 }
 
+function artistMarqueeMarkup(artist) {
+  return `<div class="pod-artist-line" data-pod="artist-line"><div class="pod-artist-track"><span class="pod-artist-text">${esc(artist)}</span><span class="pod-artist-text pod-artist-copy" aria-hidden="true">${esc(artist)}</span></div></div>`;
+}
+
 function equalizerMarkup(playing) {
   return `<span class="pod-eq ${playing ? 'is-playing' : ''}" aria-hidden="true"><i></i><i></i><i></i></span>`;
 }
@@ -147,7 +151,7 @@ export function renderVirtualPod(root, appState, podState) {
         </div>
         ${marqueeMarkup(vm.title, 'pod-tft-title')}
         <div class="pod-tft-artist-row">
-          <div class="pod-artist-line">${esc(vm.artist)}</div>
+          ${artistMarqueeMarkup(vm.artist)}
           ${equalizerMarkup(vm.playing)}
         </div>
         <div class="pod-times pod-tft-times" data-pod="times"><span data-pod="pos">${esc(vm.posText)}</span><span data-pod="duration">${esc(vm.durText)}</span></div>
@@ -158,7 +162,7 @@ export function renderVirtualPod(root, appState, podState) {
         <div class="pod-oled-art"><span>ART</span></div>
         ${marqueeMarkup(vm.title, 'pod-oled-title')}
         <div class="pod-oled-artist-row">
-          <div class="pod-artist-line">${esc(vm.artist)}</div>
+          ${artistMarqueeMarkup(vm.artist)}
           ${equalizerMarkup(vm.playing)}
         </div>
         <div class="pod-times pod-oled-times" data-pod="times"><span data-pod="pos">${esc(vm.posText)}</span><span data-pod="duration">${esc(vm.durText)}</span></div>

@@ -82,6 +82,6 @@ Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets ar
 - The Chrome extension is still required (only Chrome can control the YouTube Music tab).
 - Studio simulation offers both portrait displays and a `Raw 1:1` view; use the selector under "Hardware simulation".
 - Simulated controls use buttons (Prev, VOL−, Play/Pause, VOL+, Next, encoder press); no swipe/wheel volume gesture.
-- Long titles roll on the device and in the simulator. Volume is shown as a bar (no numeric % on the device screen).
-- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 80x80 artwork crop, HTTPS artwork fetch, no title/artist overlap at 128x160, transient volume popup on VOL+/VOL−, Scaled 2x/Raw 1:1 Studio previews, Wi-Fi/bridge/Studio icon states (connected/connecting/disconnected), and physical module measurements before enclosure cuts.
+- Long titles roll on the device and in the simulator. Long artist names roll in the simulator; on the device artist text uses the compact scrolling row. Volume appears in a transient popup on VOL+/VOL−; no persistent bar or numeric readout remains when idle.
+- Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 84x84 artwork crop, HTTPS artwork fetch, no title/artist overlap at 128x160, transient volume popup on VOL+/VOL−, Scaled 2x/Raw 1:1 Studio previews, Wi-Fi/bridge/Studio icon states (connected/connecting/disconnected), and physical module measurements before enclosure cuts.
 - For a real product, use a proper enclosure, protected LiPo, charge circuit/power switch, and production flashing/OTA.

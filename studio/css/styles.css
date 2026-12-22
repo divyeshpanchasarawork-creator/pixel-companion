@@ -358,14 +358,14 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
 .pod-screen-oled .pod-screen-top { left: 2px; right: 2px; font-size: 7px; }
 .pod-screen-oled .pod-icons { gap: 2px; }
 .pod-screen-oled .pod-icon, .pod-screen-oled .pod-icon svg { width: 8px; height: 7px; }
-.pod-tft-art { position: absolute; top: 18px; left: 30px; width: 68px; height: 68px; border: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: rgba(232,242,223,0.06); }
+.pod-tft-art { position: absolute; top: 12px; left: 22px; width: 84px; height: 84px; border: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: rgba(232,242,223,0.06); }
 .pod-tft-art-img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
 .pod-tft-art-empty { font-size: 7px; letter-spacing: 0.08em; opacity: 0.55; }
-.pod-oled-art { position: absolute; top: 18px; left: 12px; width: 40px; height: 40px; border: 0; display: flex; align-items: center; justify-content: center; font-size: 8px; letter-spacing: 0.08em; background: rgba(23,32,22,0.08); }
-.pod-title-line { position: absolute; overflow: hidden; white-space: nowrap; }
-.pod-tft-title { top: 92px; left: 4px; width: 120px; height: 12px; }
-.pod-oled-title { top: 60px; left: 2px; width: 60px; height: 10px; }
-.pod-title-track { display: inline-flex; align-items: baseline; gap: 16px; min-width: max-content; will-change: transform; }
+.pod-oled-art { position: absolute; top: 16px; left: 12px; width: 40px; height: 40px; border: 0; display: flex; align-items: center; justify-content: center; font-size: 8px; letter-spacing: 0.08em; background: rgba(23,32,22,0.08); }
+.pod-title-line { position: absolute; display: flex; align-items: center; line-height: 1; overflow: hidden; white-space: nowrap; }
+.pod-tft-title { top: 98px; left: 4px; width: 120px; height: 16px; }
+.pod-oled-title { top: 60px; left: 2px; width: 60px; height: 14px; }
+.pod-title-track { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 16px; min-width: max-content; will-change: transform; }
 .pod-title-text { display: inline-block; white-space: nowrap; font-size: 10px; line-height: 12px; font-weight: 700; letter-spacing: 0.01em; }
 .pod-screen-oled .pod-title-text { font-size: 8px; line-height: 10px; }
 .pod-title-copy { display: none; }
@@ -376,9 +376,15 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
   0%, 12% { transform: translateX(0); }
   100% { transform: translateX(calc(-1 * var(--pod-marquee-distance, 100%))); }
 }
-.pod-tft-artist-row { position: absolute; top: 112px; left: 4px; width: 120px; height: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 6px; line-height: 8px; }
-.pod-oled-artist-row { position: absolute; top: 73px; left: 2px; width: 60px; height: 8px; display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 6px; line-height: 8px; }
-.pod-artist-line { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.64; }
+.pod-tft-artist-row { position: absolute; top: 116px; left: 4px; width: 120px; height: 14px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 7px; line-height: 9px; }
+.pod-oled-artist-row { position: absolute; top: 76px; left: 2px; width: 60px; height: 10px; display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 6px; line-height: 8px; }
+.pod-artist-line { position: relative; min-width: 0; flex: 1; display: flex; align-items: center; overflow: hidden; white-space: nowrap; opacity: 0.64; }
+.pod-artist-track { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 16px; min-width: max-content; will-change: transform; }
+.pod-artist-text { display: inline-block; white-space: nowrap; }
+.pod-artist-copy { display: none; }
+.pod-artist-line.is-marquee .pod-artist-copy { display: inline-block; }
+.pod-artist-line.is-marquee .pod-artist-track { animation: pod-marquee var(--pod-marquee-duration, 12s) linear infinite; }
+.pod-artist-line.is-marquee:hover .pod-artist-track { animation-play-state: paused; }
 .pod-eq { display: inline-flex; align-items: flex-end; gap: 1px; height: 6px; flex: 0 0 auto; opacity: 0.45; }
 .pod-eq.is-playing { opacity: 0.9; }
 .pod-eq i { display: block; width: 2px; height: 2px; background: currentColor; }
@@ -388,17 +394,17 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
 @keyframes pod-eq { from { height: 2px; } to { height: 6px; } }
 .pod-times { position: absolute; left: 4px; right: 4px; display: flex; justify-content: space-between; font-size: 6px; line-height: 7px; font-variant-numeric: tabular-nums; opacity: 0.68; }
 .pod-screen-oled .pod-times { left: 2px; right: 2px; font-size: 6px; line-height: 7px; }
-.pod-tft-times { top: 126px; }
-.pod-oled-times { top: 84px; }
+.pod-tft-times { top: 132px; }
+.pod-oled-times { top: 96px; }
 .pod-progress { position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 999px; overflow: hidden; background: rgba(23,32,22,0.22); }
 .pod-screen-tft .pod-progress { background: rgba(232,242,223,0.20); }
 .pod-progress-fill { height: 100%; background: currentColor; width: 0%; }
-.pod-tft-progress { top: 142px; }
-.pod-oled-progress { top: 96px; left: 2px; right: 2px; }
+.pod-tft-progress { top: 146px; }
+.pod-oled-progress { top: 116px; left: 2px; right: 2px; }
 .pod-volume-track { flex: 1; height: 3px; border-radius: 999px; overflow: hidden; background: rgba(23,32,22,0.24); }
 .pod-screen-tft .pod-volume-track { background: rgba(232,242,223,0.22); }
 .pod-volume-fill { height: 100%; background: currentColor; width: 0%; }
-.pod-volume-overlay { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 14px; display: none; align-items: center; gap: 5px; padding: 0 4px; border-radius: 4px; font-size: 6px; line-height: 8px; font-variant-numeric: tabular-nums; background: rgba(20,30,20,0.92); color: #e8f2df; }
+.pod-volume-overlay { position: absolute; left: 4px; right: 4px; bottom: 2px; height: 14px; display: none; align-items: center; gap: 5px; padding: 0 4px; border-radius: 4px; font-size: 6px; line-height: 8px; font-variant-numeric: tabular-nums; background: rgba(20,30,20,0.92); color: #e8f2df; }
 .pod-screen-oled .pod-volume-overlay { left: 2px; right: 2px; bottom: 2px; height: 12px; gap: 3px; padding: 0 3px; font-size: 5px; }
 .pod-volume-overlay.is-visible { display: flex; }
 .pod-volume-overlay-label { opacity: 0.72; flex: 0 0 auto; }
@@ -417,7 +423,9 @@ code { font-family: var(--mono); font-size: 0.92em; background: #f2f1ee; padding
 }
 @media (prefers-reduced-motion: reduce) {
   .pod-title-line.is-marquee .pod-title-track,
+  .pod-artist-line.is-marquee .pod-artist-track,
   .pod-eq.is-playing i,
   .pod-icon.is-connecting { animation: none !important; }
-  .pod-title-copy { display: none !important; }
+  .pod-title-copy,
+  .pod-artist-copy { display: none !important; }
 }

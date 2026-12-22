@@ -934,7 +934,7 @@ static void drawEqualizer(int x, int y) {
 static void drawVolumeOverlay() {
 #if defined(PIXELPOD_DISPLAY_ST7735)
   const int x = 8;
-  const int y = 142;
+  const int y = 144;
   const int w = 112;
   const int h = 14;
   display.fillRect(x, y, w, h, POD_COLOR_OFF);
@@ -948,18 +948,18 @@ static void drawVolumeOverlay() {
   drawBar(x + 24, y + 5, w - 50, 4, playback.volume);
 #else
   const int x = 1;
-  const int y = 112;
+  const int y = 114;
   const int w = 62;
-  const int h = 14;
+  const int h = 12;
   display.fillRect(x, y, w, h, POD_COLOR_OFF);
   display.drawRect(x, y, w, h, POD_COLOR_ON);
   display.setFont(&TomThumb);
-  display.setCursor(x + 3, y + 10);
+  display.setCursor(x + 3, y + 9);
   display.print("VOL");
   String value = String(playback.volume) + "%";
-  drawRightText(value, x + w - 3, y + 10);
+  drawRightText(value, x + w - 3, y + 9);
   display.setFont(NULL);
-  drawBar(x + 20, y + 5, w - 38, 3, playback.volume);
+  drawBar(x + 20, y + 4, w - 38, 3, playback.volume);
 #endif
 }
 
@@ -1195,33 +1195,33 @@ static void drawScreen() {
     display.print(label);
   }
   display.setFont(NULL);
-  drawScrollingText(playback.title, 4, 92, 120);
+  drawScrollingText(playback.title, 4, 101, 120);
   display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 4, 118, 106);
-  drawEqualizer(116, 112);
-  display.setCursor(4, 132);
+  drawScrollingText(playback.artist, 4, 126, 106);
+  drawEqualizer(116, 119);
+  display.setCursor(4, 138);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 132);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 138);
   display.setFont(NULL);
-  drawBar(4, 142, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  drawBar(4, 146, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
   if (volumeOverlayShown && millis() < volumeOverlayUntil) {
     drawVolumeOverlay();
   }
 #else
-  display.fillRect(12, 18, 40, 40, POD_COLOR_OFF);
-  display.drawRect(12, 18, 40, 40, POD_COLOR_MUTED);
+  display.fillRect(12, 16, 40, 40, POD_COLOR_OFF);
+  display.drawRect(12, 16, 40, 40, POD_COLOR_MUTED);
   display.setFont(NULL);
-  display.setCursor(22, 34);
+  display.setCursor(22, 32);
   display.print("ART");
-  drawScrollingText(playback.title, 2, 60, 60);
+  drawScrollingText(playback.title, 2, 63, 60);
   display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 2, 78, 48);
-  drawEqualizer(54, 73);
-  display.setCursor(2, 91);
+  drawScrollingText(playback.artist, 2, 84, 48);
+  drawEqualizer(54, 78);
+  display.setCursor(2, 96);
   display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 91);
+  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 96);
   display.setFont(NULL);
-  drawBar(2, 98, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+  drawBar(2, 116, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
   if (volumeOverlayShown && millis() < volumeOverlayUntil) {
     drawVolumeOverlay();
   }
