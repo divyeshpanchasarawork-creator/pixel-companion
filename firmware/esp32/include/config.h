@@ -52,7 +52,7 @@ static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 128;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 160;
 static constexpr uint8_t PIXELPOD_ART_SIZE = 84;
 static constexpr uint8_t PIXELPOD_ART_X = 22;
-static constexpr uint8_t PIXELPOD_ART_Y = 12;
+static constexpr uint8_t PIXELPOD_ART_Y = 14;
 #else
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 64;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 128;
