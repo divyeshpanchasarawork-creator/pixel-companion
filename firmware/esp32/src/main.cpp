@@ -293,6 +293,11 @@ static bool validAction(const String &action) {
          action == "VOLUME_UP" || action == "VOLUME_DOWN";
 }
 
+static bool validAckStatus(const String &status) {
+  return status == "EXECUTED" || status == "FAILED" || status == "REJECTED" ||
+         status == "DUPLICATE" || status == "TIMEOUT";
+}
+
 static bool isLocalHost(const String &host) {
   String lower = host;
   lower.toLowerCase();
@@ -590,6 +595,7 @@ static void sendJson(AsyncWebServerRequest *request, int code, const String &jso
 
 static void resetBridgeSession(const char* reason, bool notifyDevices) {
   const bool wasConnected = bridgeConnected || bridgeClientId != 0 || playback.hasTrack || controlledTab.present;
+  const uint32_t oldClientId = bridgeClientId;
   bridgeConnected = false;
   bridgeClientId = 0;
   bridgeLastSeen = 0;
@@ -605,6 +611,8 @@ static void resetBridgeSession(const char* reason, bool notifyDevices) {
   playback.positionSeconds = 0;
   playback.durationSeconds = 0;
   playback.lastObservedAt = "";
+  playback.stateSeq = 0;
+  playback.stateRevision = 0;
 #if defined(PIXELPOD_DISPLAY_ST7735)
   artworkRequestedUrl = "";
   artworkLoadedUrl = "";
@@ -628,6 +636,12 @@ static void resetBridgeSession(const char* reason, bool notifyDevices) {
   if (wasConnected) {
     Serial.printf("[BRIDGE] session reset: %s\n", reason ? reason : "unknown");
     markUiDirty();
+  }
+  if (oldClientId != 0) {
+    AsyncWebSocketClient *old = bridgeWs.client(oldClientId);
+    if (old && old->status() == WS_CONNECTED) {
+      old->close();
+    }
   }
 }
 
@@ -839,6 +853,12 @@ static void handleBridgeState(AsyncWebSocketClient *client, JsonDocument &doc) {
 
   String reason = doc["reason"] | "";
   if (reason == "no-tab" || reason == "no-player" || reason == "tab-closed" || reason == "stale" || reason == "no-state" || reason == "no-state-after-command") {
+    bool transientNoPlayer = (reason == "no-player" || reason == "no-state" || reason == "no-state-after-command" || reason == "stale");
+    bool recentTrack = playback.hasTrack && !playback.lastObservedAt.isEmpty() && (millis() - bridgeLastSeen < 10000);
+    if (transientNoPlayer && recentTrack) {
+      publishCurrentState();
+      return;
+    }
     playback.hasTrack = false;
     playback.title = "Unknown title";
     playback.artist = "Unknown artist";
@@ -876,29 +896,30 @@ static void handleBridgeAck(AsyncWebSocketClient *client, JsonDocument &doc) {
   if (!bridgeConnected || client->id() != bridgeClientId) return;
   bridgeLastSeen = millis();
 
+  String commandId = doc["commandId"] | "";
+  String requestId = doc["requestId"] | commandId;
+  CommandRecord *record = findCommand(commandId);
+  if (!record && !requestId.isEmpty()) record = findCommand(requestId);
+  if (!record) return;
+
   String status = doc["status"] | "";
   if (status.isEmpty()) status = (doc["ok"] | false) ? "EXECUTED" : "FAILED";
+  if (!validAckStatus(status)) status = "FAILED";
+
   lastAck.present = true;
-  lastAck.commandId = doc["commandId"] | "";
-  if (lastAck.commandId.isEmpty()) lastAck.commandId = doc["requestId"] | "";
-  lastAck.requestId = doc["requestId"] | lastAck.commandId;
-  lastAck.action = doc["action"] | "";
+  lastAck.commandId = record->commandId;
+  lastAck.requestId = requestId.isEmpty() ? record->requestId : requestId;
+  lastAck.action = record->action;
   lastAck.status = status;
-  lastAck.errorCode = doc["errorCode"] | (status == "EXECUTED" ? "OK" : "COMMAND_FAILED");
+  lastAck.errorCode = doc["errorCode"] | (status == "EXECUTED" || status == "DUPLICATE" ? "OK" : "COMMAND_FAILED");
   lastAck.errorMessage = doc["errorMessage"] | "";
   if (lastAck.errorMessage.isEmpty()) lastAck.errorMessage = doc["error"] | "";
   lastAck.at = millis();
 
-  CommandRecord *record = findCommand(lastAck.commandId);
-  if (!record) record = findCommand(lastAck.requestId);
-  if (record) {
-    record->status = status;
-    record->errorCode = lastAck.errorCode;
-    lastCommand = *record;
-    lastAck.commandId = record->commandId;
-    lastAck.requestId = record->requestId;
-    broadcastCommandAck(*record);
-  }
+  record->status = status;
+  record->errorCode = lastAck.errorCode;
+  lastCommand = *record;
+  broadcastCommandAck(*record);
 }
 
 static void handleBridgeData(AsyncWebSocketClient *client, const String &text) {
@@ -1599,9 +1620,9 @@ static void drawScreen(bool force) {
   if (titleChanged || titleOffset != uiCache.titleOffset) {
     uiCache.titleOffset = titleOffset;
     uiCache.title = playback.title;
-    display.fillRect(2, 100, 124, 16, POD_COLOR_OFF);
+    display.fillRect(0, 98, 128, 18, POD_COLOR_OFF);
     display.setFont(NULL);
-    drawScrollingText(playback.title, 4, 102, 120, uiCache.titleMarqueeStart);
+    drawScrollingText(playback.title, 4, 100, 120, uiCache.titleMarqueeStart);
   }
 
   display.setFont(&TomThumb);
@@ -1611,9 +1632,9 @@ static void drawScreen(bool force) {
   if (artistChanged || artistOffset != uiCache.artistOffset) {
     uiCache.artistOffset = artistOffset;
     uiCache.artist = playback.artist;
-    display.fillRect(2, 118, 124, 18, POD_COLOR_OFF);
+    display.fillRect(0, 118, 128, 20, POD_COLOR_OFF);
     display.setFont(&TomThumb);
-    drawScrollingText(playback.artist, 4, 131, 120, uiCache.artistMarqueeStart);
+    drawScrollingText(playback.artist, 4, 132, 120, uiCache.artistMarqueeStart);
   }
   display.setFont(NULL);
 
@@ -1715,9 +1736,21 @@ static void handleSaveRequest(AsyncWebServerRequest *request) {
 
 static void handleCommandBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
   static String body;
-  if (index == 0) body = "";
+  static size_t bodyTotal = 0;
+  if (index == 0) {
+    body = "";
+    bodyTotal = total;
+    body.reserve(min<size_t>(total + 1, 1025));
+  }
+  if (total > 1024 || bodyTotal != total || body.length() + len > 1024) {
+    body = "";
+    bodyTotal = 0;
+    if (index + len >= total) sendJson(request, 413, "{\"status\":\"REJECTED\",\"errorCode\":\"PAYLOAD_TOO_LARGE\"}");
+    return;
+  }
   for (size_t i = 0; i < len; i += 1) body.concat((char)data[i]);
   if (index + len < total) return;
+  bodyTotal = 0;
 
   if (!isSameOriginRequest(request, true)) {
     sendJson(request, 403, "{\"status\":\"REJECTED\",\"errorCode\":\"AUTH_INVALID\"}");
@@ -1945,6 +1978,7 @@ void setup() {
     } else if (type == WS_EVT_DATA) {
       AwsFrameInfo *info = (AwsFrameInfo*)arg;
       if (!info->final || info->index != 0 || info->opcode != WS_TEXT) return;
+      if (info->len > 2048 || len > 2048) return;
       String text;
       text.reserve(len);
       for (size_t i = 0; i < len; i += 1) text.concat((char)data[i]);
@@ -1965,6 +1999,7 @@ void setup() {
     } else if (type == WS_EVT_DATA) {
       AwsFrameInfo *info = (AwsFrameInfo*)arg;
       if (!info->final || info->index != 0 || info->opcode != WS_TEXT) return;
+      if (info->len > 4096 || len > 4096) return;
       String text;
       text.reserve(len);
       for (size_t i = 0; i < len; i += 1) text.concat((char)data[i]);

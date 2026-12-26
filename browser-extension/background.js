@@ -23,9 +23,11 @@ let socket = null;
 let reconnectTimer = null;
 let reconnectDelay = 1000;
 let pingTimer = null;
+let watchdogTimer = null;
 let connectPending = null;
 let connectGeneration = 0;
 let authBlocked = false;
+let lastWsMessageAt = 0;
 
 function isAllowedBridgeUrl(value) {
   try {
@@ -187,12 +189,20 @@ async function updateBadge() {
   } catch {}
 }
 
-function wsSend(message) {
+function wsSend(message, options = {}) {
+  const reconnectOnFail = options.reconnectOnFail !== false;
   if (!socket || socket.readyState !== WebSocket.OPEN) return false;
   try {
     socket.send(JSON.stringify(message));
     return true;
   } catch (_) {
+    if (reconnectOnFail) {
+      state.companionConnected = false;
+      state.lastError = 'Bridge send failed';
+      try { closeSocket(); } catch {}
+      scheduleReconnect();
+      updateBadge();
+    }
     return false;
   }
 }
@@ -255,12 +265,44 @@ function stopPing() {
   }
 }
 
+function stopWatchdog() {
+  if (watchdogTimer) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
+  }
+}
+
 function startPing() {
   stopPing();
   pingTimer = setInterval(() => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    wsSend({ protocolVersion: 1, type: 'BRIDGE_PING', bridgeId: state.bridgeId, ts: Date.now() });
+    wsSend({ protocolVersion: 1, type: 'BRIDGE_PING', bridgeId: state.bridgeId, ts: Date.now() }, { reconnectOnFail: true });
   }, 15000);
+}
+
+function startWatchdog() {
+  stopWatchdog();
+  watchdogTimer = setInterval(() => {
+    if (!socket) return;
+    if (socket.readyState === WebSocket.CONNECTING) {
+      if (lastWsMessageAt && Date.now() - lastWsMessageAt > 20000) {
+        state.companionConnected = false;
+        state.lastError = 'Bridge connect timeout';
+        try { closeSocket(); } catch {}
+        scheduleReconnect();
+        updateBadge();
+      }
+      return;
+    }
+    if (socket.readyState !== WebSocket.OPEN) return;
+    if (lastWsMessageAt && Date.now() - lastWsMessageAt > 35000) {
+      state.companionConnected = false;
+      state.lastError = 'Bridge heartbeat timeout';
+      try { closeSocket(); } catch {}
+      scheduleReconnect();
+      updateBadge();
+    }
+  }, 5000);
 }
 
 function verifyCommandResult(action, before, after, dispatchedOk) {
@@ -279,7 +321,7 @@ function verifyCommandResult(action, before, after, dispatchedOk) {
 }
 
 function scheduleReconnect() {
-  if (reconnectTimer) return;
+  if (reconnectTimer || authBlocked) return;
   const delay = reconnectDelay + Math.floor(Math.random() * 300);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
@@ -290,10 +332,11 @@ function scheduleReconnect() {
 
 function closeSocket() {
   stopPing();
+  stopWatchdog();
   connectGeneration += 1;
   connectPending = null;
   if (socket) {
-    try { socket.onclose = null; socket.close(); } catch {}
+    try { socket.onclose = null; socket.onerror = null; socket.onmessage = null; socket.onopen = null; socket.close(); } catch {}
   }
   socket = null;
 }
@@ -355,7 +398,10 @@ async function connect() {
       if (generation !== connectGeneration || socket !== currentSocket) return;
       state.companionConnected = false;
       state.lastError = '';
+      lastWsMessageAt = Date.now();
       reconnectDelay = 1000;
+      startPing();
+      startWatchdog();
       wsSend({
         protocolVersion: 1,
         type: 'BRIDGE_HELLO',
@@ -365,22 +411,23 @@ async function connect() {
         source: 'youtube-music',
         capabilities: { actions: ['PLAY', 'PAUSE', 'TOGGLE_PLAY', 'NEXT', 'PREVIOUS', 'VOLUME_UP', 'VOLUME_DOWN'] },
         auth: { pairingToken: state.pairingToken }
-      });
-      startPing();
+      }, { reconnectOnFail: true });
       await refreshYouTubeTab();
       await updateBadge();
     };
     currentSocket.onmessage = async (event) => {
       try {
         const message = JSON.parse(event.data);
+        lastWsMessageAt = Date.now();
         if (message.type === 'BRIDGE_WELCOME') {
           if (message.accepted === false) {
             state.companionConnected = false;
             state.lastError = message.errorCode || 'Pairing required';
             authBlocked = true;
             updateBadge();
-            try { socket && socket.close(); } catch {}
+            try { closeSocket(); } catch {}
           } else {
+            authBlocked = false;
             state.companionConnected = true;
             state.lastError = '';
             reconnectDelay = 1000;
@@ -389,7 +436,14 @@ async function connect() {
           }
         } else if (message.type === 'BRIDGE_ERROR') {
           state.companionConnected = false;
-          state.lastError = message.code || message.message || 'Bridge error';
+          const code = message.code || '';
+          state.lastError = code || message.message || 'Bridge error';
+          const authError = code === 'AUTH_REQUIRED' || code === 'AUTH_INVALID';
+          authBlocked = authError;
+          if (!authError) {
+            try { closeSocket(); } catch {}
+            scheduleReconnect();
+          }
           updateBadge();
         } else if (message.type === 'BRIDGE_COMMAND') {
           const commandId = message.commandId || message.requestId || '';
@@ -452,15 +506,17 @@ async function connect() {
             observedState: observed || undefined
           });
         } else if (message.type === 'BRIDGE_PING') {
-          wsSend({ protocolVersion: 1, type: 'BRIDGE_PONG', bridgeId: state.bridgeId, ts: message.ts || Date.now() });
+          wsSend({ protocolVersion: 1, type: 'BRIDGE_PONG', bridgeId: state.bridgeId, ts: message.ts || Date.now() }, { reconnectOnFail: true });
         } else if (message.type === 'BRIDGE_PONG') {
-          // keepalive ack
+          lastWsMessageAt = Date.now();
         }
       } catch (_) {}
     };
     currentSocket.onclose = async () => {
       if (socket !== currentSocket) return;
       stopPing();
+      stopWatchdog();
+      socket = null;
       state.companionConnected = false;
       state.lastError = authBlocked ? state.lastError : 'Disconnected';
       state.nowPlaying = null;

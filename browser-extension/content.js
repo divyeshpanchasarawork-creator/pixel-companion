@@ -220,6 +220,15 @@ function sendState(force) {
   } catch (_) {}
 }
 
+function bindMediaListeners() {
+  const video = document.querySelector('video');
+  if (!video || video.__pixelpodBound) return;
+  video.__pixelpodBound = true;
+  ['play', 'pause', 'ended', 'loadedmetadata', 'durationchange', 'emptied'].forEach((evt) => {
+    video.addEventListener(evt, () => sendState(true), { passive: true });
+  });
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || !message.type) return false;
   if (message.type === 'ytm:command') {
@@ -236,5 +245,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return false;
 });
 
-setInterval(() => sendState(false), 1000);
+setInterval(() => { bindMediaListeners(); sendState(false); }, 1000);
+document.addEventListener('yt-navigate-finish', () => { bindMediaListeners(); sendState(true); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sendState(true); }, { passive: true });
+new MutationObserver(() => {
+  const now = Date.now();
+  if (now - (window.__pixelpodLastMutationStateAt || 0) < 400) return;
+  window.__pixelpodLastMutationStateAt = now;
+  bindMediaListeners();
+  sendState(true);
+}).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+bindMediaListeners();
 sendState(true);
