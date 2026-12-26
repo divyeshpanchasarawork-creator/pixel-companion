@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pixel Companion Bridge",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Connects YouTube Music to your Pixel Pod on the same Wi-Fi.",
   "author": "Divyesh Panchasara",
   "permissions": ["storage", "tabs", "alarms", "scripting"],
@@ -13,6 +13,12 @@
     "ws://localhost/*",
     "http://pixelpod.local/*",
     "ws://pixelpod.local/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "ws://*/*",
+    "wss://*/*"
   ],
   "icons": {
     "16": "icons/icon-16.png",

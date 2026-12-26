@@ -15,9 +15,8 @@ static constexpr uint8_t PIN_I2C_SCL = 9;
 static constexpr uint8_t PIN_BTN_PREV = 4;
 static constexpr uint8_t PIN_BTN_PLAY = 5;
 static constexpr uint8_t PIN_BTN_NEXT = 6;
-static constexpr uint8_t PIN_ENC_A = 7;
-static constexpr uint8_t PIN_ENC_B = 15;
-static constexpr uint8_t PIN_ENC_SW = 16;
+static constexpr uint8_t PIN_BTN_VOL_DOWN = 7;
+static constexpr uint8_t PIN_BTN_VOL_UP = 15;
 static constexpr uint8_t PIN_TFT_CS = 10;
 static constexpr uint8_t PIN_TFT_DC = 14;
 static constexpr uint8_t PIN_TFT_RST = 17;
@@ -31,9 +30,8 @@ static constexpr uint8_t PIN_I2C_SCL = 22;
 static constexpr uint8_t PIN_BTN_PREV = 25;
 static constexpr uint8_t PIN_BTN_PLAY = 26;
 static constexpr uint8_t PIN_BTN_NEXT = 27;
-static constexpr uint8_t PIN_ENC_A = 32;
-static constexpr uint8_t PIN_ENC_B = 33;
-static constexpr uint8_t PIN_ENC_SW = 14;
+static constexpr uint8_t PIN_BTN_VOL_DOWN = 32;
+static constexpr uint8_t PIN_BTN_VOL_UP = 33;
 static constexpr uint8_t PIN_TFT_CS = 5;
 static constexpr uint8_t PIN_TFT_DC = 4;
 static constexpr uint8_t PIN_TFT_RST = 16;
@@ -50,9 +48,9 @@ static constexpr uint8_t OLED_HEIGHT = 64;
 #if defined(PIXELPOD_DISPLAY_ST7735)
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 128;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 160;
-static constexpr uint8_t PIXELPOD_ART_SIZE = 84;
-static constexpr uint8_t PIXELPOD_ART_X = 22;
-static constexpr uint8_t PIXELPOD_ART_Y = 14;
+static constexpr uint8_t PIXELPOD_ART_SIZE = 80;
+static constexpr uint8_t PIXELPOD_ART_X = 24;
+static constexpr uint8_t PIXELPOD_ART_Y = 16;
 #else
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 64;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 128;
@@ -61,9 +59,12 @@ static constexpr uint8_t PIXELPOD_ART_X = 0;
 static constexpr uint8_t PIXELPOD_ART_Y = 0;
 #endif
 
-static constexpr size_t PIXELPOD_ARTWORK_MAX_BYTES = 65536;
+static constexpr size_t PIXELPOD_ARTWORK_MAX_BYTES = 24576;
 static constexpr size_t PIXELPOD_ARTWORK_URL_MAX = 512;
-static constexpr unsigned long PIXELPOD_ARTWORK_RETRY_MS = 60000;
+static constexpr unsigned long PIXELPOD_ARTWORK_RETRY_MS = 15000;
+#ifndef PIXELPOD_ENABLE_ARTWORK_FETCH
+#define PIXELPOD_ENABLE_ARTWORK_FETCH 1
+#endif
 
 static constexpr uint16_t HTTP_PORT = 80;
 static constexpr const char* DEVICE_WS_PATH = "/ws/pixelpod";

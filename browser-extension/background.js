@@ -25,6 +25,7 @@ let reconnectDelay = 1000;
 let pingTimer = null;
 let connectPending = null;
 let connectGeneration = 0;
+let authBlocked = false;
 
 function isAllowedBridgeUrl(value) {
   try {
@@ -279,7 +280,7 @@ function verifyCommandResult(action, before, after, dispatchedOk) {
 
 function scheduleReconnect() {
   if (reconnectTimer) return;
-  const delay = reconnectDelay;
+  const delay = reconnectDelay + Math.floor(Math.random() * 300);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     connect();
@@ -325,6 +326,7 @@ async function requestStateFromTab(force) {
 }
 
 async function connect() {
+  if (authBlocked) return;
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
   if (connectPending) return connectPending;
 
@@ -351,14 +353,14 @@ async function connect() {
     const currentSocket = socket;
     currentSocket.onopen = async () => {
       if (generation !== connectGeneration || socket !== currentSocket) return;
-      state.companionConnected = true;
+      state.companionConnected = false;
       state.lastError = '';
       reconnectDelay = 1000;
       wsSend({
         protocolVersion: 1,
         type: 'BRIDGE_HELLO',
         bridgeId: state.bridgeId,
-        extensionVersion: '0.3.0',
+        extensionVersion: chrome.runtime.getManifest().version || '0.3.0',
         userAgent: navigator.userAgent,
         source: 'youtube-music',
         capabilities: { actions: ['PLAY', 'PAUSE', 'TOGGLE_PLAY', 'NEXT', 'PREVIOUS', 'VOLUME_UP', 'VOLUME_DOWN'] },
@@ -367,7 +369,6 @@ async function connect() {
       startPing();
       await refreshYouTubeTab();
       await updateBadge();
-      await requestStateFromTab(true);
     };
     currentSocket.onmessage = async (event) => {
       try {
@@ -376,9 +377,15 @@ async function connect() {
           if (message.accepted === false) {
             state.companionConnected = false;
             state.lastError = message.errorCode || 'Pairing required';
+            authBlocked = true;
             updateBadge();
+            try { socket && socket.close(); } catch {}
           } else {
+            state.companionConnected = true;
             state.lastError = '';
+            reconnectDelay = 1000;
+            await updateBadge();
+            await requestStateFromTab(true);
           }
         } else if (message.type === 'BRIDGE_ERROR') {
           state.companionConnected = false;
@@ -455,10 +462,10 @@ async function connect() {
       if (socket !== currentSocket) return;
       stopPing();
       state.companionConnected = false;
-      state.lastError = 'Disconnected';
+      state.lastError = authBlocked ? state.lastError : 'Disconnected';
       state.nowPlaying = null;
       await updateBadge();
-      scheduleReconnect();
+      if (!authBlocked) scheduleReconnect();
     };
     currentSocket.onerror = async () => {
       if (socket !== currentSocket) return;
@@ -493,6 +500,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (changes[KEY]) {
     const next = changes[KEY].newValue;
     state.bridgeUrl = isAllowedBridgeUrl(next) ? next : DEFAULT_URL;
+    authBlocked = false;
     closeSocket();
     reconnectDelay = 1000;
     connect();
@@ -500,6 +508,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (changes[TOKEN_KEY]) {
     const token = changes[TOKEN_KEY].newValue;
     state.pairingToken = isAllowedPairingToken(token) ? token.trim() : '';
+    authBlocked = false;
     closeSocket();
     reconnectDelay = 1000;
     connect();
@@ -573,6 +582,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return { ok: true };
     }
     if (message.type === 'popup:retry') {
+      authBlocked = false;
       closeSocket();
       reconnectDelay = 1000;
       connect();

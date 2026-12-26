@@ -18,8 +18,8 @@ No terminal needed after flash.
 - Hosts device API/WebSocket for Studio (`/api/v1/*`, `/ws/pixelpod`).
 - Requires a pairing token in `BRIDGE_HELLO`; token is generated on first boot and shown on the setup page and display.
 - Supports two portrait display builds: ST7735R 128x160 TFT (default) and rotated SSD1306 64x128 OLED.
-- ST7735R build fetches allowed YouTube/Google CDN album art over HTTPS, center-crops it to 80x80, and falls back to a placeholder.
-- Routes button/encoder actions through the same command path on both display builds.
+- ST7735R build fetches allowed YouTube/Google CDN album art over HTTPS, center-crops it to 84x84, and falls back to a placeholder.
+- Routes button actions through the same command path on both display builds.
 - Shows Wi-Fi, bridge, and Studio connection symbols on both display builds and in Studio simulation.
 
 Static Studio assets are copied into `data/studio/` and uploaded to LittleFS separately from firmware.
@@ -28,22 +28,22 @@ Static Studio assets are copied into `data/studio/` and uploaded to LittleFS sep
 - ESP32 dev board (ESP32 DevKit / ESP32-S3 dev board)
 - Display option A: Robocraze 1.8" ST7735R TFT, 128x160, SPI, portrait (default)
 - Display option B: SSD1306 128x64 OLED, I2C, rotated to 64x128 portrait
-- 3 buttons: Prev / Play-Pause / Next
-- 1 rotary encoder (A/B + press) for volume / play-pause
+- 5 buttons: Prev / Play-Pause / Next / Vol- / Vol+
 - Optional LiPo + charger/power switch (for portable use)
 
 The ST7735R module listing says PCB 62x38 mm; measure the actual board before cutting an enclosure. Active area is about 28.03x35.04 mm.
 
+Full wiring table, cable notes, and bring-up checklist: `docs/wiring.md`.
+
 ### Default pins
 Defined in `include/config.h`.
 
-ESP32 DevKit (`esp32dev` / `esp32dev-tft`):
+ESP32 DevKit 38-pin (`esp32dev` / `esp32dev-tft`):
 - I2C: SDA=21, SCL=22
-- TFT SPI: CS=5, DC=4, RST=16, BL=17, SCLK=18, MOSI=23, MISO=19
-- Buttons: PREV=25, PLAY=26, NEXT=27 (to GND, INPUT_PULLUP)
-- Encoder: A=32, B=33, SW=14 (to GND, INPUT_PULLUP)
+- TFT SPI (8-pin): LED/BL=17, SCK=18, SDA/MOSI=23, A0/DC=4, RST=16, CS=5, GND=GND, VCC=3V3
+- Buttons (momentary to GND, INPUT_PULLUP): PREV=25, PLAY=26, NEXT=27, VOL-=32, VOL+=33
 
-ESP32-S3 (`esp32s3` / `esp32s3-tft`): SDA=8 SCL=9, TFT CS=10 DC=14 RST=17 BL=18 SCLK=12 MOSI=11 MISO=13, PREV=4 PLAY=5 NEXT=6, ENC A=7 B=15 SW=16.
+ESP32-S3 (`esp32s3` / `esp32s3-tft`): SDA=8 SCL=9, TFT CS=10 DC=14 RST=17 BL=18 SCLK=12 MOSI=11 MISO=13, PREV=4 PLAY=5 NEXT=6, VOL-=7, VOL+=15.
 
 Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets are wrong, change `PIXELPOD_TFT_TAB` build flag (`0` green tab, `1` red tab, `2` black tab).
 
@@ -81,7 +81,7 @@ Adjust pins in `include/config.h` to match your wiring. If TFT colors/offsets ar
 - Pod and computer must be on the same Wi-Fi/network.
 - The Chrome extension is still required (only Chrome can control the YouTube Music tab).
 - Studio simulation offers both portrait displays and a `Raw 1:1` view; use the selector under "Hardware simulation".
-- Simulated controls use buttons (Prev, VOL−, Play/Pause, VOL+, Next, encoder press); no swipe/wheel volume gesture.
+- Simulated controls use buttons (Prev, VOL−, Play/Pause, VOL+, Next); no swipe/wheel/rotary volume gesture.
 - Long titles roll on the device and in the simulator. Long artist names roll in the simulator; on the device artist text uses the compact scrolling row. Volume appears in a transient popup on VOL+/VOL−; no persistent bar or numeric readout remains when idle.
 - Manual hardware checklist: verify TFT tab/color offset, portrait rotation, SPI pins, 84x84 artwork crop, HTTPS artwork fetch, no title/artist overlap at 128x160, transient volume popup on VOL+/VOL−, Scaled 2x/Raw 1:1 Studio previews, Wi-Fi/bridge/Studio icon states (connected/connecting/disconnected), and physical module measurements before enclosure cuts.
 - For a real product, use a proper enclosure, protected LiPo, charge circuit/power switch, and production flashing/OTA.

@@ -26,10 +26,10 @@ Pixel Pod is an ESP32 device that owns the local runtime.
 - HTTP API: `/api/v1/status`, `/api/v1/commands`, `/api/v1/now-playing`.
 - WS `/ws/pixelpod` for Studio/device clients.
 - WS `/ws/bridge/youtube-music` for browser extension bridge.
-- Command router: Studio, REST, physical buttons, encoder all produce the same command envelope.
+- Command router: Studio, REST, and physical buttons all produce the same command envelope.
 - Observed-state cache: apply only bridge-observed playback state (ACK is not playback truth).
-- Portrait display UI, buttons/encoder UI, and local controls.
-- ST7735R build fetches allowed YouTube/Google CDN album art over pinned HTTPS trust anchors and center-crops it to 80x80.
+- Portrait display UI, button controls, and local controls.
+- ST7735R build fetches allowed YouTube/Google CDN album art over pinned HTTPS trust anchors and center-crops it to 84x84.
 
 ## Command/state model
 
@@ -43,12 +43,12 @@ Pixel Pod is an ESP32 device that owns the local runtime.
 
 - MCU: ESP32-S3 DevKitC or ESP32-WROOM-32 dev board.
 - Displays: both are supported in portrait orientation.
-  - Default: Robocraze 1.8" ST7735R TFT, 128x160, SPI, real album art center-cropped to 80x80.
+  - Default: Robocraze 1.8" ST7735R TFT, 128x160, SPI, real album art center-cropped to 84x84.
   - Alternate: SSD1306 128x64 OLED, I2C, rotated to 64x128 portrait, no art decode.
-- Inputs: 3 buttons (Prev/Play/Next) + rotary encoder with press.
+- Inputs: 5 buttons (Prev/Play/Next/Vol-/Vol+), no rotary encoder.
 - Power: USB 5V for dev; product path needs enclosure + protected LiPo/charge/power switch.
 
-Pin defaults are defined in `firmware/esp32/include/config.h`.
+Pin defaults are defined in `firmware/esp32/include/config.h`. ESP32 DevKit 38-pin TFT wiring: VCC->3V3, GND->GND, CS->GPIO5, RST->GPIO16, A0/DC->GPIO4, SDA/MOSI->GPIO23, SCK->GPIO18, LED->GPIO17. Buttons to GND (INPUT_PULLUP): PREV->GPIO25, PLAY->GPIO26, NEXT->GPIO27, VOL-->GPIO32, VOL+->GPIO33.
 
 ### Display layouts
 
@@ -64,7 +64,7 @@ Pin defaults are defined in `firmware/esp32/include/config.h`.
 3. **Command slice:** one command end-to-end (`TOGGLE_PLAY`) with commandId, ACK timeout, and observed state update.
 4. **Studio hosting:** production Studio assets gzipped in LittleFS; `/studio/` served by ESP32.
 5. **Device API:** `/api/v1/status`, `/api/v1/commands`, `/api/v1/now-playing`, `/ws/pixelpod` for Studio.
-6. **Hardware controls:** buttons/encoder routed through command router; both display builds render observed state with rolling long titles.
+6. **Hardware controls:** 5 buttons routed through command router (including VOL-/VOL+); both display builds render observed state with rolling long titles.
 7. **Hardening:** pairing/auth, reconnect, stale-state protection, heap/WS buffer checks, no secrets/telemetry.
 
 ## Testing constraints

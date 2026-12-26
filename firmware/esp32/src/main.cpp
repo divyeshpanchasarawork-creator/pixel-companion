@@ -17,7 +17,6 @@
 #include <Adafruit_ST7735.h>
 #include <Fonts/TomThumb.h>
 #include <JPEGDEC.h>
-#include <RotaryEncoder.h>
 
 #include "config.h"
 #include "google_ca.h"
@@ -90,7 +89,6 @@ static Adafruit_ST7735 display(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_MOSI, PIN_TFT_SCL
 #else
 static Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, -1);
 #endif
-static RotaryEncoder encoder(PIN_ENC_A, PIN_ENC_B, RotaryEncoder::LatchMode::FOUR3);
 
 static PodMode mode = PodMode::BOOT;
 static String wifiSsid;
@@ -116,34 +114,82 @@ static unsigned long deviceConnectedAt = 0;
 static unsigned long deviceLastSeen = 0;
 static unsigned long lastUi = 0;
 static unsigned long lastWifiAttempt = 0;
-static unsigned long lastEncoderPos = 0;
-static unsigned long lastVolumeSend = 0;
-static long pendingVolumeDelta = 0;
+static unsigned long nextWifiRetryAt = 0;
+static uint8_t wifiRetryCount = 0;
+static bool wifiWasConnected = false;
+static volatile bool wifiStateDirty = false;
 static bool displayOk = false;
-static bool statusRefreshPending = false;
 static bool servicesStarted = false;
 static String lastError;
 static unsigned long volumeOverlayUntil = 0;
 static bool volumeOverlayShown = false;
+static portMUX_TYPE buttonMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t pendingBridgeDisconnectId = 0;
+static volatile bool pendingBridgeCleanup = false;
+static volatile bool pendingBridgePong = false;
+static volatile unsigned long long pendingBridgePongTs = 0;
+
+static const uint8_t UI_DIRTY_HEADER = 0x01;
+static const uint8_t UI_DIRTY_ART = 0x02;
+static const uint8_t UI_DIRTY_TITLE = 0x04;
+static const uint8_t UI_DIRTY_ARTIST = 0x08;
+static const uint8_t UI_DIRTY_TIME = 0x10;
+static const uint8_t UI_DIRTY_PROGRESS = 0x20;
+static const uint8_t UI_DIRTY_OVERLAY = 0x40;
+static const uint8_t UI_DIRTY_ALL = 0xFF;
+
+struct UiCache {
+  uint8_t dirty = UI_DIRTY_ALL;
+  bool nowPlayingLayout = false;
+  String statusSignature;
+  bool wifiOn = false;
+  bool wifiConnecting = false;
+  bool bridgeOn = false;
+  bool bridgeConnecting = false;
+  bool studioOn = false;
+  bool headerBlink = false;
+  bool artValid = false;
+  String artUrl;
+  String title;
+  int titleOffset = -1;
+  unsigned long titleMarqueeStart = 0;
+  String artist;
+  int artistOffset = -1;
+  unsigned long artistMarqueeStart = 0;
+  int positionSeconds = -1;
+  int durationSeconds = -1;
+  int progressPercent = -1;
+  bool overlayShown = false;
+  int overlayVolume = -1;
+};
+static UiCache uiCache;
+
+static volatile uint8_t pendingButtons = 0;
 
 #if defined(PIXELPOD_DISPLAY_ST7735)
-static uint16_t artworkPixels[PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE];
+static uint16_t *artworkPixels = nullptr;
+static uint16_t *artworkDecodePixels = nullptr;
+static uint8_t *artworkBuffer = nullptr;
 static int artworkCropX = 0;
 static int artworkCropY = 0;
 static bool artworkValid = false;
+static bool artworkHasImage = false;
 static bool artworkBusy = false;
 static String artworkRequestedUrl;
 static String artworkLoadedUrl;
+static String artworkTaskUrl;
+static String artworkFailedUrl;
 static unsigned long artworkFailedAt = 0;
 static JPEGDEC jpeg;
+static SemaphoreHandle_t artworkMutex = nullptr;
+static TaskHandle_t artworkTaskHandle = nullptr;
 #endif
 
-#if defined(PIXELPOD_DISPLAY_ST7735)
-static uint8_t artworkBuffer[PIXELPOD_ARTWORK_MAX_BYTES];
-#endif
-
-static void drawScreen();
+static void drawScreen(bool force = false);
 static void markBridgeSeen();
+static void markUiDirty();
+static void markUiRegionDirty(uint8_t region);
+static void handleButtons();
 
 static String makeHexId(const char* prefix, uint8_t bytes) {
   String out = String(prefix);
@@ -250,6 +296,8 @@ static bool validAction(const String &action) {
 static bool isLocalHost(const String &host) {
   String lower = host;
   lower.toLowerCase();
+  int colon = lower.indexOf(':');
+  if (colon > 0) lower = lower.substring(0, colon);
   return lower == "localhost" || lower == "127.0.0.1" || lower == "pixelpod.local" ||
          lower.startsWith("192.168.") || lower.startsWith("10.") || lower.startsWith("172.");
 }
@@ -306,6 +354,24 @@ static void serializeClient(AsyncWebSocketClient *client, JsonDocument &doc) {
   String out;
   serializeJson(doc, out);
   client->text(out);
+}
+
+static bool sendToBridgeClient(JsonDocument &doc) {
+  if (!bridgeConnected || bridgeClientId == 0) return false;
+  AsyncWebSocketClient *client = bridgeWs.client(bridgeClientId);
+  if (!client || client->status() != WS_CONNECTED) {
+    Serial.printf("[BRIDGE] send skip: client missing id=%lu\n", (unsigned long)bridgeClientId);
+    return false;
+  }
+  if (client->queueIsFull()) {
+    Serial.printf("[BRIDGE] send skip: queue full id=%lu\n", (unsigned long)bridgeClientId);
+    return false;
+  }
+  String out;
+  serializeJson(doc, out);
+  const bool ok = client->text(out);
+  if (!ok) Serial.printf("[BRIDGE] send fail: text() false id=%lu len=%u\n", (unsigned long)bridgeClientId, (unsigned)out.length());
+  return ok;
 }
 
 static void sendDeviceError(AsyncWebSocketClient *client, const String &code, const String &message, const String &requestId) {
@@ -469,10 +535,9 @@ static String buildStatusJson() {
   fillPlaybackJson(playbackOut);
 
   JsonArray devices = doc.createNestedArray("devices");
-  for (AsyncWebSocketClient &entry : deviceWs.getClients()) {
-    AsyncWebSocketClient *client = &entry;
-    JsonObject entry = devices.createNestedObject();
-    entry["id"] = String(client->id());
+  for (AsyncWebSocketClient &client : deviceWs.getClients()) {
+    JsonObject entry = devices.add<JsonObject>();
+    entry["id"] = String(client.id());
     entry["state"] = "CONNECTED";
   }
 
@@ -523,6 +588,49 @@ static void sendJson(AsyncWebServerRequest *request, int code, const String &jso
   request->send(code, "application/json", json);
 }
 
+static void resetBridgeSession(const char* reason, bool notifyDevices) {
+  const bool wasConnected = bridgeConnected || bridgeClientId != 0 || playback.hasTrack || controlledTab.present;
+  bridgeConnected = false;
+  bridgeClientId = 0;
+  bridgeLastSeen = 0;
+  lastBridgePing = 0;
+  controlledTab = ControlledTab();
+  playback.hasTrack = false;
+  playback.id = "";
+  playback.title = "Unknown title";
+  playback.artist = "Unknown artist";
+  playback.album = "YouTube Music";
+  playback.artworkUrl = "";
+  playback.playbackState = "PAUSED";
+  playback.positionSeconds = 0;
+  playback.durationSeconds = 0;
+  playback.lastObservedAt = "";
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  artworkRequestedUrl = "";
+  artworkLoadedUrl = "";
+  artworkFailedUrl = "";
+  artworkFailedAt = 0;
+  artworkValid = false;
+  artworkHasImage = false;
+  artworkBusy = false;
+  if (artworkPixels) memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+#endif
+  for (uint8_t i = 0; i < 16; i += 1) {
+    if (commandSlots[i].status == "FORWARDED" || commandSlots[i].status == "QUEUED") {
+      commandSlots[i].status = "FAILED";
+      commandSlots[i].errorCode = "BRIDGE_DISCONNECTED";
+      if (lastCommand.commandId == commandSlots[i].commandId) lastCommand = commandSlots[i];
+      broadcastCommandAck(commandSlots[i]);
+    }
+  }
+  lastAck = CommandAck();
+  if (notifyDevices && wasConnected) broadcastDeviceState("DISCONNECTED");
+  if (wasConnected) {
+    Serial.printf("[BRIDGE] session reset: %s\n", reason ? reason : "unknown");
+    markUiDirty();
+  }
+}
+
 static void forwardCommand(const String &action, const String &source, const String &requestId, const String &preferredCommandId = "") {
   CommandRecord &record = commandSlots[commandCursor];
   commandCursor = (commandCursor + 1) % 16;
@@ -546,24 +654,31 @@ static void forwardCommand(const String &action, const String &source, const Str
     record.status = "REJECTED";
     record.errorCode = "NO_BRIDGE";
     lastCommand = record;
+    Serial.printf("[CMD] reject %s no bridge\n", action.c_str());
     broadcastCommandAck(record);
     return;
   }
-
-  record.status = "FORWARDED";
-  record.errorCode = "OK";
-  lastCommand = record;
 
   JsonDocument doc;
   doc["protocolVersion"] = 1;
   doc["type"] = "BRIDGE_COMMAND";
   doc["commandId"] = record.commandId;
-  doc["requestId"] = record.commandId;
+  doc["requestId"] = record.requestId;
   doc["action"] = action;
   doc["issuedAt"] = isoNow();
   doc["source"] = source;
   doc["expiresAt"] = isoNowOffset(3);
-  serializeWs(bridgeWs, doc);
+  if (!sendToBridgeClient(doc)) {
+    record.status = "FAILED";
+    record.errorCode = "BRIDGE_SEND_FAILED";
+    lastCommand = record;
+    Serial.printf("[CMD] send failed %s\n", action.c_str());
+    broadcastCommandAck(record);
+    return;
+  }
+  record.status = "FORWARDED";
+  record.errorCode = "OK";
+  lastCommand = record;
   broadcastCommandAck(record);
 }
 
@@ -603,7 +718,9 @@ static void sendBridgePing() {
   doc["protocolVersion"] = 1;
   doc["type"] = "BRIDGE_PING";
   doc["ts"] = (unsigned long long)millis();
-  serializeWs(bridgeWs, doc);
+  if (!sendToBridgeClient(doc)) {
+    Serial.println("[BRIDGE] ping send failed");
+  }
 }
 
 static void applyBridgeState(JsonObject player, unsigned long seq, const String &observedAt) {
@@ -611,22 +728,46 @@ static void applyBridgeState(JsonObject player, unsigned long seq, const String 
   playback.stateSeq = seq;
   playback.stateRevision += 1;
 
-  playback.id = player["id"] | "";
-  if (playback.id.isEmpty()) playback.id = player["mediaKey"] | "";
-  playback.title = player["title"] | "Unknown title";
-  playback.artist = player["artist"] | "Unknown artist";
-  playback.album = player["album"] | "YouTube Music";
-  playback.artworkUrl = player["artworkUrl"] | "";
-  playback.playbackState = player["playbackState"] | "PAUSED";
+  String title = player["title"] | "Unknown title";
+  String artist = player["artist"] | "Unknown artist";
+  String artworkUrl = player["artworkUrl"] | "";
+  int positionSeconds = player["positionSeconds"] | 0;
+  int durationSeconds = player["durationSeconds"] | 0;
   int volume = playback.volume;
   if (!player["volume0_100"].isNull()) volume = player["volume0_100"] | volume;
   else if (!player["volume"].isNull()) volume = player["volume"] | volume;
-  playback.volume = clampVolume(volume);
-  playback.positionSeconds = player["positionSeconds"] | 0;
-  playback.durationSeconds = player["durationSeconds"] | 0;
+  volume = clampVolume(volume);
+
+  uint8_t dirty = 0;
+  if (title != playback.title) dirty |= UI_DIRTY_TITLE;
+  if (artist != playback.artist) dirty |= UI_DIRTY_ARTIST;
+  if (artworkUrl != playback.artworkUrl) {
+    dirty |= UI_DIRTY_ART;
+#if defined(PIXELPOD_DISPLAY_ST7735)
+    artworkRequestedUrl = "";
+    artworkLoadedUrl = "";
+    artworkFailedUrl = "";
+    artworkFailedAt = 0;
+    artworkValid = false;
+    artworkHasImage = false;
+#endif
+  }
+  if (positionSeconds != playback.positionSeconds || durationSeconds != playback.durationSeconds) dirty |= UI_DIRTY_TIME | UI_DIRTY_PROGRESS;
+  if (volume != playback.volume && volumeOverlayShown && millis() < volumeOverlayUntil) dirty |= UI_DIRTY_OVERLAY;
+
+  playback.id = player["id"] | "";
+  if (playback.id.isEmpty()) playback.id = player["mediaKey"] | "";
+  playback.title = title;
+  playback.artist = artist;
+  playback.album = player["album"] | "YouTube Music";
+  playback.artworkUrl = artworkUrl;
+  playback.playbackState = player["playbackState"] | "PAUSED";
+  playback.volume = volume;
+  playback.positionSeconds = positionSeconds;
+  playback.durationSeconds = durationSeconds;
   playback.lastObservedAt = observedAt.isEmpty() ? isoNow() : observedAt;
   playback.hasTrack = true;
-  drawScreen();
+  if (dirty) markUiRegionDirty(dirty);
 }
 
 static void handleBridgeHello(AsyncWebSocketClient *client, JsonDocument &doc) {
@@ -651,16 +792,32 @@ static void handleBridgeHello(AsyncWebSocketClient *client, JsonDocument &doc) {
   }
 
   failedHelloCount = 0;
+  if (bridgeConnected && bridgeClientId != 0 && bridgeClientId != client->id()) {
+    AsyncWebSocketClient *old = bridgeWs.client(bridgeClientId);
+    if (old && old->status() == WS_CONNECTED) old->close();
+  }
   bridgeConnected = true;
   bridgeClientId = client->id();
   bridgeLastSeen = millis();
   lastBridgePing = millis();
   playback.stateSeq = 0;
+  playback.stateRevision = 0;
   playback.hasTrack = false;
+  controlledTab = ControlledTab();
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  artworkRequestedUrl = "";
+  artworkLoadedUrl = "";
+  artworkFailedUrl = "";
+  artworkFailedAt = 0;
+  artworkValid = false;
+  artworkHasImage = false;
+#endif
+  lastAck = CommandAck();
+  Serial.printf("[BRIDGE] hello accepted client=%u\n", (unsigned)bridgeClientId);
   sendBridgeWelcome(client, true, nullptr);
   broadcastDeviceState("CONNECTED");
   publishCurrentState();
-  drawScreen();
+  markUiDirty();
 }
 
 static void handleBridgeState(AsyncWebSocketClient *client, JsonDocument &doc) {
@@ -683,6 +840,20 @@ static void handleBridgeState(AsyncWebSocketClient *client, JsonDocument &doc) {
   String reason = doc["reason"] | "";
   if (reason == "no-tab" || reason == "no-player" || reason == "tab-closed" || reason == "stale" || reason == "no-state" || reason == "no-state-after-command") {
     playback.hasTrack = false;
+    playback.title = "Unknown title";
+    playback.artist = "Unknown artist";
+    playback.artworkUrl = "";
+    playback.positionSeconds = 0;
+    playback.durationSeconds = 0;
+#if defined(PIXELPOD_DISPLAY_ST7735)
+    artworkRequestedUrl = "";
+    artworkLoadedUrl = "";
+    artworkFailedUrl = "";
+    artworkFailedAt = 0;
+    artworkValid = false;
+    artworkHasImage = false;
+#endif
+    markUiDirty();
     publishCurrentState();
     return;
   }
@@ -719,10 +890,13 @@ static void handleBridgeAck(AsyncWebSocketClient *client, JsonDocument &doc) {
   lastAck.at = millis();
 
   CommandRecord *record = findCommand(lastAck.commandId);
+  if (!record) record = findCommand(lastAck.requestId);
   if (record) {
     record->status = status;
     record->errorCode = lastAck.errorCode;
     lastCommand = *record;
+    lastAck.commandId = record->commandId;
+    lastAck.requestId = record->requestId;
     broadcastCommandAck(*record);
   }
 }
@@ -741,11 +915,24 @@ static void handleBridgeData(AsyncWebSocketClient *client, const String &text) {
   if (strcmp(type, "BRIDGE_STATE") == 0) handleBridgeState(client, doc);
   else if (strcmp(type, "BRIDGE_ACK") == 0) handleBridgeAck(client, doc);
   else if (strcmp(type, "BRIDGE_PING") == 0) sendBridgePong(client, doc["ts"] | (unsigned long long)millis());
-  else if (strcmp(type, "BRIDGE_PONG") == 0) bridgeLastSeen = millis();
+  else if (strcmp(type, "BRIDGE_PONG") == 0) {
+    pendingBridgePongTs = doc["ts"] | (unsigned long long)millis();
+    pendingBridgePong = true;
+  }
 }
+
+
 
 static void markBridgeSeen() {
   bridgeLastSeen = millis();
+}
+
+static void markUiRegionDirty(uint8_t region) {
+  uiCache.dirty |= region;
+}
+
+static void markUiDirty() {
+  uiCache.dirty = UI_DIRTY_ALL;
 }
 
 static void handleDeviceData(AsyncWebSocketClient *client, const String &text) {
@@ -803,14 +990,54 @@ static uint8_t tftInitTab() {
 }
 #endif
 
+static void clearPodDisplay() {
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  display.fillScreen(POD_COLOR_OFF);
+#else
+  display.clearDisplay();
+#endif
+}
+
+static void presentPodDisplay() {
+#if defined(PIXELPOD_DISPLAY_ST7735)
+#else
+  display.display();
+#endif
+}
+
 static bool initDisplay() {
 #if defined(PIXELPOD_DISPLAY_ST7735)
+  if (!artworkMutex) {
+    artworkMutex = xSemaphoreCreateMutex();
+  }
+  if (!artworkPixels) {
+    artworkPixels = (uint16_t*)malloc(PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+  }
+  if (!artworkDecodePixels) {
+    artworkDecodePixels = (uint16_t*)malloc(PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+  }
+  if (!artworkBuffer) {
+    artworkBuffer = (uint8_t*)malloc(PIXELPOD_ARTWORK_MAX_BYTES);
+  }
+  if (!artworkMutex || !artworkPixels || !artworkDecodePixels || !artworkBuffer) {
+    if (artworkPixels) { free(artworkPixels); artworkPixels = nullptr; }
+    if (artworkDecodePixels) { free(artworkDecodePixels); artworkDecodePixels = nullptr; }
+    if (artworkBuffer) { free(artworkBuffer); artworkBuffer = nullptr; }
+    return false;
+  }
+  memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+  memset(artworkDecodePixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
   pinMode(PIN_TFT_BL, OUTPUT);
-  digitalWrite(PIN_TFT_BL, HIGH);
+  digitalWrite(PIN_TFT_BL, LOW);
+  pinMode(PIN_TFT_CS, OUTPUT);
+  digitalWrite(PIN_TFT_CS, HIGH);
   SPI.begin(PIN_TFT_SCLK, PIN_TFT_MISO, PIN_TFT_MOSI, PIN_TFT_CS);
   display.initR(tftInitTab());
+  display.setSPISpeed(20000000);
   display.setRotation(0);
   display.fillScreen(POD_COLOR_OFF);
+  delay(50);
+  digitalWrite(PIN_TFT_BL, HIGH);
   return true;
 #else
   display.setRotation(1);
@@ -892,21 +1119,34 @@ static void drawStatusIcons(int rightX, int y, bool wifiOn, bool wifiConnecting,
   display.fillRect(x + 2, y + 6, 1, 1, studioColor);
 }
 
-static void drawScrollingText(const String &text, int x, int y, int width) {
+static void drawScrollingText(const String &text, int x, int y, int width, unsigned long start) {
   if (text.isEmpty() || width <= 0) return;
+  int gap = 18;
   int textWidth = displayTextWidth(text);
   if (textWidth <= width) {
     display.setCursor(x, y);
     display.print(text);
     return;
   }
-  int gap = 18;
   int cycle = textWidth + gap;
-  int offset = (int)((millis() / 70UL) % (unsigned long)cycle);
-  display.setCursor(x - offset, y);
-  display.print(text);
-  display.setCursor(x - offset + textWidth + gap, y);
-  display.print(text);
+  int offset = (int)(((millis() - start) / 70UL) % (unsigned long)cycle);
+  int clipEnd = x + width;
+  for (int pass = 0; pass < 2; pass += 1) {
+    int charX = x - offset + pass * cycle;
+    if (charX >= clipEnd) break;
+    for (int i = 0; i < text.length(); ) {
+      int next = i + 1;
+      while (next < text.length() && (((uint8_t)text[next] & 0xC0) == 0x80)) next += 1;
+      int charW = displayTextWidth(text.substring(i, next));
+      if (charX + charW > x && charX + charW <= clipEnd) {
+        display.setCursor(charX, y);
+        display.print(text.substring(i, next));
+      }
+      charX += charW;
+      i = next;
+      if (charX >= clipEnd) break;
+    }
+  }
 }
 
 static void drawBar(int x, int y, int width, int height, int percent) {
@@ -914,21 +1154,6 @@ static void drawBar(int x, int y, int width, int height, int percent) {
   display.drawRect(x, y, width, height, POD_COLOR_ON);
   int fill = (width - 2) * percent / 100;
   if (fill > 0) display.fillRect(x + 1, y + 1, fill, height - 2, POD_COLOR_ON);
-}
-
-static void drawEqualizer(int x, int y) {
-  int heights[3] = { 2, 2, 2 };
-  uint16_t color = POD_COLOR_MUTED;
-  if (playback.playbackState == "PLAYING") {
-    unsigned long phase = millis() / 260;
-    heights[0] = 2 + (phase % 4);
-    heights[1] = 2 + ((phase / 2) % 5);
-    heights[2] = 2 + ((phase / 3) % 4);
-    color = POD_COLOR_ACCENT;
-  }
-  for (uint8_t i = 0; i < 3; i += 1) {
-    display.fillRect(x + i * 3, y + 7 - heights[i], 2, heights[i], color);
-  }
 }
 
 static void drawVolumeOverlay() {
@@ -1008,6 +1233,21 @@ static void drawStatusBlock(int x, int y, int maxChars, int lineHeight) {
   }
 }
 
+static String normalizeArtworkUrl(const String &url) {
+  if (!url.startsWith("https://")) return url;
+  int start = url.indexOf("://") + 3;
+  int slash = url.indexOf('/', start);
+  if (slash < 0) return url;
+  String host = url.substring(start, slash);
+  host.toLowerCase();
+  if (!host.endsWith(".googleusercontent.com") && host != "googleusercontent.com") return url;
+  int eq = url.lastIndexOf('=');
+  if (eq <= slash) return url;
+  String suffix = url.substring(eq + 1);
+  if (suffix.length() == 0 || (suffix[0] != 'w' && suffix[0] != 's')) return url;
+  return url.substring(0, eq) + "=w80-h80-l90-rj";
+}
+
 static bool isAllowedArtworkHost(const String &url) {
   if (!url.startsWith("https://")) return false;
   int start = url.indexOf("://") + 3;
@@ -1018,6 +1258,7 @@ static bool isAllowedArtworkHost(const String &url) {
   host.toLowerCase();
   static const char* allowed[] = {
     "i.ytimg.com", "img.youtube.com", "ytimg.googleusercontent.com",
+    "yt3.googleusercontent.com", "yt4.googleusercontent.com",
     "lh3.googleusercontent.com", "lh4.googleusercontent.com",
     "lh5.googleusercontent.com", "lh6.googleusercontent.com",
     "encrypted-tbn0.gstatic.com"
@@ -1046,70 +1287,117 @@ static int jpegDrawCallback(JPEGDRAW *draw) {
   if (copyWidth <= 0 || sy1 <= sy0) return 1;
   for (int sy = sy0; sy < sy1; sy += 1) {
     uint16_t *src = draw->pPixels + (sy - draw->y) * stride + (sx0 - draw->x);
-    uint16_t *dst = artworkPixels + (sy - artworkCropY) * PIXELPOD_ART_SIZE + (sx0 - artworkCropX);
+    uint16_t *dst = artworkDecodePixels + (sy - artworkCropY) * PIXELPOD_ART_SIZE + (sx0 - artworkCropX);
     memcpy(dst, src, copyWidth * sizeof(uint16_t));
   }
   return 1;
 }
 
 static void refreshArtwork() {
-  String url = playback.artworkUrl;
+  if (!artworkPixels || !artworkDecodePixels || !artworkBuffer) return;
+  const String originalUrl = playback.artworkUrl;
+  const String url = normalizeArtworkUrl(originalUrl);
   if (!bridgeConnected || !playback.hasTrack || url.isEmpty() || WiFi.status() != WL_CONNECTED) {
-    if (url != artworkRequestedUrl) {
+    if (url != artworkRequestedUrl || artworkHasImage) {
       artworkRequestedUrl = url;
       artworkValid = false;
+      artworkHasImage = false;
       artworkLoadedUrl = "";
+      artworkFailedUrl = "";
       artworkFailedAt = 0;
+      memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+      markUiRegionDirty(UI_DIRTY_ART);
     }
     return;
   }
   if (url != artworkRequestedUrl) {
     artworkRequestedUrl = url;
     artworkValid = false;
+    artworkHasImage = false;
     artworkLoadedUrl = "";
+    artworkFailedUrl = "";
     artworkFailedAt = 0;
+    memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+    markUiRegionDirty(UI_DIRTY_ART);
   }
-  if (artworkValid && url == artworkLoadedUrl) return;
-  if (artworkBusy) return;
-  if (artworkFailedAt && millis() - artworkFailedAt < PIXELPOD_ARTWORK_RETRY_MS) return;
+  bool failedThisUrl = (url == artworkFailedUrl && artworkFailedAt && millis() - artworkFailedAt < PIXELPOD_ARTWORK_RETRY_MS);
+  if (artworkHasImage && artworkValid && url == artworkLoadedUrl) return;
+  if (artworkBusy || failedThisUrl) return;
   if (url.length() > PIXELPOD_ARTWORK_URL_MAX || !isAllowedArtworkHost(url)) {
+    artworkFailedUrl = url;
     artworkFailedAt = millis();
+    Serial.printf("[ART] reject url len=%u host-ok=%d\n", (unsigned)url.length(), (int)isAllowedArtworkHost(url));
+    return;
+  }
+  if (ESP.getFreeHeap() < 70000) {
+    artworkFailedUrl = url;
+    artworkFailedAt = millis();
+    Serial.printf("[ART] skip low heap=%u\n", (unsigned)ESP.getFreeHeap());
     return;
   }
 
   artworkBusy = true;
+  Serial.printf("[ART] start heap=%u title=%s\n", (unsigned)ESP.getFreeHeap(), playback.title.c_str());
+  Serial.printf("[ART] url %s\n", url.c_str());
+  if (originalUrl != url) Serial.printf("[ART] orig %s\n", originalUrl.c_str());
   bool opened = false;
   bool ok = false;
+  unsigned long artStarted = millis();
+  size_t fetchedBytes = 0;
+  int httpCode = -1;
+  memset(artworkDecodePixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
   WiFiClientSecure client;
   client.setCACert(PIXELPOD_GOOGLE_ROOTS);
-  client.setHandshakeTimeout(5000);
-  client.setTimeout(5);
+  client.setHandshakeTimeout(3);
+  client.setTimeout(3);
   HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
+  http.setReuse(false);
+  http.setConnectTimeout(1200);
+  http.setTimeout(1200);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setUserAgent("PixelPod/0.2.0");
+  feedLoopWDT();
 
   if (http.begin(client, url)) {
+    feedLoopWDT();
     int code = http.GET();
+    feedLoopWDT();
+    httpCode = code;
     int size = http.getSize();
     if (code == HTTP_CODE_OK && (size < 0 || (size_t)size <= PIXELPOD_ARTWORK_MAX_BYTES)) {
       WiFiClient *stream = http.getStreamPtr();
       size_t total = 0;
-      while (http.connected() && total < PIXELPOD_ARTWORK_MAX_BYTES) {
+      unsigned long fetchStart = millis();
+      unsigned long lastData = fetchStart;
+      while (total < PIXELPOD_ARTWORK_MAX_BYTES) {
         size_t available = stream->available();
         if (available == 0) {
-          delay(1);
+          if (!http.connected() && total > 0) break;
+          if ((millis() - lastData) > 400) break;
+          if ((millis() - fetchStart) > 1500) break;
+          delay(2);
+          feedLoopWDT();
+          yield();
           continue;
         }
         size_t want = available;
-        if (want > PIXELPOD_ARTWORK_MAX_BYTES - total) want = PIXELPOD_ARTWORK_MAX_BYTES - total;
+        size_t maxWant = PIXELPOD_ARTWORK_MAX_BYTES - total;
+        if (want > maxWant) want = maxWant;
+        if (size > 0) {
+          size_t remaining = (size_t)size - total;
+          if (want > remaining) want = remaining;
+        }
         int got = stream->readBytes(artworkBuffer + total, want);
         if (got <= 0) break;
         total += (size_t)got;
+        fetchedBytes = total;
+        lastData = millis();
+        if (size > 0 && total >= (size_t)size) break;
+        if ((millis() - fetchStart) > 1500) break;
+        feedLoopWDT();
+        yield();
       }
       if (total > 4 && artworkBuffer[0] == 0xFF && artworkBuffer[1] == 0xD8) {
-        memset(artworkPixels, 0, sizeof(artworkPixels));
         if (jpeg.openRAM(artworkBuffer, (int)total, jpegDrawCallback)) {
           opened = true;
           int imageWidth = jpeg.getWidth();
@@ -1118,10 +1406,13 @@ static void refreshArtwork() {
             int cropSize = PIXELPOD_ART_SIZE;
             if (imageWidth < cropSize) cropSize = imageWidth;
             if (imageHeight < cropSize) cropSize = imageHeight;
-            artworkCropX = imageWidth > cropSize ? ((imageWidth - cropSize) / 2) & ~7 : 0;
-            artworkCropY = imageHeight > cropSize ? ((imageHeight - cropSize) / 2) & ~7 : 0;
+            if (cropSize > imageWidth) cropSize = imageWidth;
+            if (cropSize > imageHeight) cropSize = imageHeight;
+            artworkCropX = imageWidth > cropSize ? ((imageWidth - cropSize) / 2) : 0;
+            artworkCropY = imageHeight > cropSize ? ((imageHeight - cropSize) / 2) : 0;
             if (artworkCropX + cropSize > imageWidth) artworkCropX = imageWidth - cropSize;
             if (artworkCropY + cropSize > imageHeight) artworkCropY = imageHeight - cropSize;
+            Serial.printf("[ART] decode size=%dx%d crop=%d@%d,%d\n", imageWidth, imageHeight, cropSize, artworkCropX, artworkCropY);
             jpeg.setPixelType(RGB565_LITTLE_ENDIAN);
             ok = jpeg.decode(0, 0, 0) == 1;
           }
@@ -1132,26 +1423,60 @@ static void refreshArtwork() {
 
   if (opened) jpeg.close();
   http.end();
+  client.stop();
+  feedLoopWDT();
   artworkBusy = false;
   if (ok) {
+    uint16_t *swap = artworkPixels;
+    artworkPixels = artworkDecodePixels;
+    artworkDecodePixels = swap;
     artworkValid = true;
+    artworkHasImage = true;
     artworkLoadedUrl = url;
+    artworkFailedUrl = "";
     artworkFailedAt = 0;
+    Serial.printf("[ART] ok %uB %lums heap=%u\n", (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap());
   } else {
     artworkValid = false;
+    artworkHasImage = false;
+    artworkFailedUrl = url;
     artworkFailedAt = millis();
+    Serial.printf("[ART] fail code=%d bytes=%u %lums heap=%u err=%s\n", httpCode, (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap(), http.errorToString(httpCode).c_str());
   }
+  markUiRegionDirty(UI_DIRTY_ART);
 }
 #endif
 
-static void drawScreen() {
-  if (!displayOk) return;
-#if defined(PIXELPOD_DISPLAY_ST7735)
-  refreshArtwork();
-#endif
-  display.clearDisplay();
-  display.setTextColor(POD_COLOR_ON);
-  display.setTextSize(1);
+static int marqueeOffset(const String &text, int width, unsigned long start) {
+  int textWidth = displayTextWidth(text);
+  if (textWidth <= width || width <= 0) return 0;
+  int cycle = textWidth + 18;
+  return (int)(((millis() - start) / 70UL) % (unsigned long)cycle);
+}
+
+static String statusSignature() {
+  String sig;
+  sig.reserve(160);
+  sig += (int)mode;
+  sig += '|';
+  sig += WiFi.status();
+  sig += '|';
+  sig += bridgeConnected ? '1' : '0';
+  sig += '|';
+  sig += deviceWs.count();
+  sig += '|';
+  sig += pairingToken;
+  sig += '|';
+  sig += apName;
+  sig += '|';
+  sig += lastError;
+  sig += '|';
+  sig += wifiSsid;
+  return sig;
+}
+
+static void drawHeaderRegion() {
+  display.fillRect(0, 0, PIXELPOD_DISPLAY_WIDTH, 14, POD_COLOR_OFF);
   display.setFont(NULL);
   display.setCursor(4, 2);
 #if defined(PIXELPOD_DISPLAY_ST7735)
@@ -1159,74 +1484,180 @@ static void drawScreen() {
 #else
   display.print("POD");
 #endif
-  {
-    bool wifiOn = WiFi.status() == WL_CONNECTED;
-    bool wifiConnecting = !wifiOn && (mode == PodMode::SETUP || mode == PodMode::CONNECTING_WIFI);
-    bool bridgeOn = bridgeConnected;
-    bool bridgeConnecting = !bridgeOn && wifiOn && mode == PodMode::READY;
-    bool studioOn = deviceWs.count() > 0;
-    bool studioConnecting = false;
-    drawStatusIcons(PIXELPOD_DISPLAY_WIDTH - 4, 2, wifiOn, wifiConnecting, bridgeOn, bridgeConnecting, studioOn, studioConnecting);
+  drawStatusIcons(PIXELPOD_DISPLAY_WIDTH - 4, 2, uiCache.wifiOn, uiCache.wifiConnecting,
+                  uiCache.bridgeOn, uiCache.bridgeConnecting, uiCache.studioOn, false);
+}
+
+static void drawScreen(bool force) {
+  if (!displayOk) return;
+  unsigned long now = millis();
+  bool wifiOn = WiFi.status() == WL_CONNECTED;
+  bool wifiConnecting = !wifiOn && (mode == PodMode::SETUP || mode == PodMode::CONNECTING_WIFI);
+  bool bridgeConnecting = !bridgeConnected && wifiOn && mode == PodMode::READY;
+  bool studioOn = deviceWs.count() > 0;
+  bool nowPlaying = mode == PodMode::READY && playback.hasTrack && (now - bootMillis) >= 15000;
+  bool overlayActive = volumeOverlayShown && now < volumeOverlayUntil;
+  bool headerBlink = (wifiConnecting || bridgeConnecting) && ((now / 500UL) % 2 == 0);
+
+  display.setTextWrap(false);
+  display.setTextColor(POD_COLOR_ON);
+  display.setTextSize(1);
+
+  if (nowPlaying != uiCache.nowPlayingLayout) {
+    uiCache.nowPlayingLayout = nowPlaying;
+    uiCache.statusSignature = "";
+    uiCache.title = "";
+    uiCache.artist = "";
+    uiCache.titleOffset = -1;
+    uiCache.artistOffset = -1;
+    uiCache.titleMarqueeStart = now;
+    uiCache.artistMarqueeStart = now;
+    uiCache.artUrl = "";
+    uiCache.artValid = false;
+    uiCache.positionSeconds = -1;
+    uiCache.durationSeconds = -1;
+    uiCache.progressPercent = -1;
+    uiCache.overlayVolume = -1;
+    clearPodDisplay();
+    force = true;
   }
 
-  bool showNowPlaying = mode == PodMode::READY && playback.hasTrack && (millis() - bootMillis) >= 15000;
-  if (!showNowPlaying) {
-    display.setFont(NULL);
-    display.setCursor(4, 16);
-    display.print(displayClipped(modeName(), (PIXELPOD_DISPLAY_WIDTH - 8) / 6));
+  uint8_t dirty = force ? UI_DIRTY_ALL : uiCache.dirty;
+  uiCache.dirty = 0;
+
+  if (wifiOn != uiCache.wifiOn || wifiConnecting != uiCache.wifiConnecting ||
+      bridgeConnected != uiCache.bridgeOn || bridgeConnecting != uiCache.bridgeConnecting ||
+      studioOn != uiCache.studioOn || headerBlink != uiCache.headerBlink) {
+    dirty |= UI_DIRTY_HEADER;
+  }
+  uiCache.wifiOn = wifiOn;
+  uiCache.wifiConnecting = wifiConnecting;
+  uiCache.bridgeOn = bridgeConnected;
+  uiCache.bridgeConnecting = bridgeConnecting;
+  uiCache.studioOn = studioOn;
+  uiCache.headerBlink = headerBlink;
+
+  if (overlayActive != uiCache.overlayShown) {
+    dirty |= UI_DIRTY_OVERLAY | UI_DIRTY_TIME | UI_DIRTY_PROGRESS;
+  }
+  uiCache.overlayShown = overlayActive;
+  if (overlayActive && playback.volume != uiCache.overlayVolume) {
+    dirty |= UI_DIRTY_OVERLAY;
+  }
+  uiCache.overlayVolume = overlayActive ? playback.volume : -1;
+
+  if (!nowPlaying) {
+    String sig = statusSignature();
+    bool sigChanged = sig != uiCache.statusSignature;
+    bool full = force || sigChanged;
+    if (full) {
+      uiCache.statusSignature = sig;
+      clearPodDisplay();
+      drawHeaderRegion();
+      display.setFont(NULL);
+      display.setCursor(4, 16);
+      display.print(displayClipped(modeName(), (PIXELPOD_DISPLAY_WIDTH - 8) / 6));
 #if defined(PIXELPOD_DISPLAY_ST7735)
-    drawStatusBlock(4, 30, (PIXELPOD_DISPLAY_WIDTH - 8) / 6, 12);
+      drawStatusBlock(4, 30, (PIXELPOD_DISPLAY_WIDTH - 8) / 6, 12);
 #else
-    drawStatusBlock(2, 30, (PIXELPOD_DISPLAY_WIDTH - 4) / 6, 14);
+      drawStatusBlock(2, 30, (PIXELPOD_DISPLAY_WIDTH - 4) / 6, 14);
 #endif
-    display.display();
+      presentPodDisplay();
+    } else if (dirty & UI_DIRTY_HEADER) {
+      drawHeaderRegion();
+      presentPodDisplay();
+    }
     return;
   }
 
 #if defined(PIXELPOD_DISPLAY_ST7735)
-  if (artworkValid) {
-    display.drawRGBBitmap(PIXELPOD_ART_X, PIXELPOD_ART_Y, artworkPixels, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE);
-  } else {
-    display.fillRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_OFF);
-    display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
-    String label = "NO ART";
+  if (dirty & UI_DIRTY_HEADER) drawHeaderRegion();
+
+  if ((dirty & UI_DIRTY_ART) || (artworkHasImage != uiCache.artValid) ||
+      (artworkLoadedUrl != uiCache.artUrl)) {
+    uiCache.artValid = artworkHasImage;
+    uiCache.artUrl = artworkLoadedUrl;
+    if (artworkHasImage) {
+      if (xSemaphoreTake(artworkMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        display.drawRGBBitmap(PIXELPOD_ART_X, PIXELPOD_ART_Y, artworkPixels, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE);
+        xSemaphoreGive(artworkMutex);
+      }
+    } else {
+      display.fillRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_OFF);
+      display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
+      String label = "NO ART";
+      display.setFont(NULL);
+      display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 38);
+      display.print(label);
+    }
+  }
+
+  display.setFont(NULL);
+  bool titleChanged = force || (dirty & UI_DIRTY_TITLE) || (playback.title != uiCache.title);
+  if (titleChanged) uiCache.titleMarqueeStart = millis();
+  int titleOffset = marqueeOffset(playback.title, 120, uiCache.titleMarqueeStart);
+  if (titleChanged || titleOffset != uiCache.titleOffset) {
+    uiCache.titleOffset = titleOffset;
+    uiCache.title = playback.title;
+    display.fillRect(2, 100, 124, 16, POD_COLOR_OFF);
     display.setFont(NULL);
-    display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 38);
-    display.print(label);
+    drawScrollingText(playback.title, 4, 102, 120, uiCache.titleMarqueeStart);
+  }
+
+  display.setFont(&TomThumb);
+  bool artistChanged = force || (dirty & UI_DIRTY_ARTIST) || (playback.artist != uiCache.artist);
+  if (artistChanged) uiCache.artistMarqueeStart = millis();
+  int artistOffset = marqueeOffset(playback.artist, 120, uiCache.artistMarqueeStart);
+  if (artistChanged || artistOffset != uiCache.artistOffset) {
+    uiCache.artistOffset = artistOffset;
+    uiCache.artist = playback.artist;
+    display.fillRect(2, 118, 124, 18, POD_COLOR_OFF);
+    display.setFont(&TomThumb);
+    drawScrollingText(playback.artist, 4, 131, 120, uiCache.artistMarqueeStart);
   }
   display.setFont(NULL);
-  drawScrollingText(playback.title, 4, 105, 120);
-  display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 4, 130, 106);
-  drawEqualizer(116, 123);
-  display.setCursor(4, 142);
-  display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 124, 142);
-  display.setFont(NULL);
-  drawBar(4, 150, 120, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  if (volumeOverlayShown && millis() < volumeOverlayUntil) {
-    drawVolumeOverlay();
+
+  int progressPercent = playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0;
+  if (overlayActive) {
+    if (dirty & (UI_DIRTY_OVERLAY | UI_DIRTY_TIME | UI_DIRTY_PROGRESS)) {
+      display.fillRect(4, 140, 120, 19, POD_COLOR_OFF);
+      drawVolumeOverlay();
+    }
+  } else if ((dirty & (UI_DIRTY_TIME | UI_DIRTY_PROGRESS)) ||
+             playback.positionSeconds != uiCache.positionSeconds ||
+             playback.durationSeconds != uiCache.durationSeconds ||
+             progressPercent != uiCache.progressPercent) {
+    uiCache.positionSeconds = playback.positionSeconds;
+    uiCache.durationSeconds = playback.durationSeconds;
+    uiCache.progressPercent = progressPercent;
+    display.fillRect(4, 140, 120, 19, POD_COLOR_OFF);
+    display.setFont(NULL);
+    display.setCursor(4, 142);
+    display.print(formatTimeLocal(playback.positionSeconds));
+    drawRightText(formatTimeLocal(playback.durationSeconds), 124, 142);
+    drawBar(4, 150, 120, 2, progressPercent);
   }
 #else
-  display.fillRect(12, 16, 40, 40, POD_COLOR_OFF);
-  display.drawRect(12, 16, 40, 40, POD_COLOR_MUTED);
-  display.setFont(NULL);
-  display.setCursor(22, 32);
-  display.print("ART");
-  drawScrollingText(playback.title, 2, 63, 60);
-  display.setFont(&TomThumb);
-  drawScrollingText(playback.artist, 2, 84, 48);
-  drawEqualizer(54, 78);
-  display.setCursor(2, 96);
-  display.print(formatTimeLocal(playback.positionSeconds));
-  drawRightText(formatTimeLocal(playback.durationSeconds), 62, 96);
-  display.setFont(NULL);
-  drawBar(2, 116, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
-  if (volumeOverlayShown && millis() < volumeOverlayUntil) {
-    drawVolumeOverlay();
+  if (dirty & UI_DIRTY_HEADER) drawHeaderRegion();
+  if (dirty) {
+    clearPodDisplay();
+    display.fillRect(12, 16, 40, 40, POD_COLOR_OFF);
+    display.drawRect(12, 16, 40, 40, POD_COLOR_MUTED);
+    display.setFont(NULL);
+    display.setCursor(22, 32);
+    display.print("ART");
+    drawScrollingText(playback.title, 2, 63, 60, uiCache.titleMarqueeStart);
+    display.setFont(&TomThumb);
+    drawScrollingText(playback.artist, 2, 84, 48, uiCache.artistMarqueeStart);
+    display.setFont(NULL);
+    display.setCursor(2, 96);
+    display.print(formatTimeLocal(playback.positionSeconds));
+    drawRightText(formatTimeLocal(playback.durationSeconds), 62, 96);
+    drawBar(2, 116, 60, 2, playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0);
+    if (overlayActive) drawVolumeOverlay();
   }
 #endif
-  display.display();
+  presentPodDisplay();
 }
 
 static String setupPage() {
@@ -1252,6 +1683,14 @@ static void handleRootRequest(AsyncWebServerRequest *request) {
   else request->redirect("/studio/");
 }
 
+static void handleCaptivePortalRequest(AsyncWebServerRequest *request) {
+  if (mode == PodMode::SETUP) {
+    request->send(200, "text/html", setupPage());
+    return;
+  }
+  request->redirect("/studio/");
+}
+
 static void handleSaveRequest(AsyncWebServerRequest *request) {
   if (!isSameOriginRequest(request, true)) {
     request->send(403, "text/plain", "Origin not allowed");
@@ -1267,8 +1706,11 @@ static void handleSaveRequest(AsyncWebServerRequest *request) {
   saveWifi(ssid, pass);
   wifiSsid = ssid;
   wifiPass = pass;
-  request->send(200, "text/html", "<html><body style='font-family:-apple-system,Helvetica,Arial,sans-serif;padding:24px'><h2>Saved.</h2><p>Pixel Pod is restarting and will connect to your Wi-Fi. You can close this page and reconnect your device to normal Wi-Fi.</p></body></html>");
-  restartRequestedAt = millis() + 500;
+  String page = "<html><body style='font-family:-apple-system,Helvetica,Arial,sans-serif;padding:24px'>"
+    "<h2>Saved.</h2><p>Pixel Pod is restarting and will connect to <b>" + htmlEscape(ssid) + "</b>. "
+    "Reconnect this device to that Wi-Fi, then open <code>http://pixelpod.local/studio/</code>.</p></body></html>";
+  request->send(200, "text/html", page);
+  restartRequestedAt = millis() + 800;
 }
 
 static void handleCommandBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
@@ -1315,11 +1757,17 @@ static void handleCommandBody(AsyncWebServerRequest *request, uint8_t *data, siz
 static void startSetupPortal() {
   mode = PodMode::SETUP;
   WiFi.mode(WIFI_AP);
+  delay(100);
+  IPAddress apIp(192, 168, 4, 1);
+  IPAddress gateway(192, 168, 4, 1);
+  IPAddress subnet(255, 255, 255, 0);
+  WiFi.softAPConfig(apIp, gateway, subnet);
   uint32_t id = (uint32_t)(ESP.getEfuseMac() & 0xFFFF);
   apName = String(AP_PREFIX) + String(id, HEX);
   apName.toUpperCase();
   WiFi.softAP(apName.c_str());
-  dns.start(53, "*", WiFi.softAPIP());
+  dns.setErrorReplyCode(DNSReplyCode::NoError);
+  dns.start(53, "*", apIp);
   Serial.println("Setup mode");
   Serial.print("Wi-Fi: ");
   Serial.println(apName);
@@ -1330,60 +1778,125 @@ static void startSetupPortal() {
   drawScreen();
 }
 
+static void ensureMdns() {
+  if (!MDNS.begin(MDNS_NAME)) return;
+  MDNS.addService("http", "tcp", HTTP_PORT);
+}
+
 static void startServices() {
-  if (servicesStarted) return;
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-  if (MDNS.begin(MDNS_NAME)) MDNS.addService("http", "tcp", HTTP_PORT);
-  servicesStarted = true;
-  Serial.print("Connected. IP: ");
+  ensureMdns();
+  if (!servicesStarted) {
+    servicesStarted = true;
+    Serial.println("[WIFI] services ready");
+  }
+  Serial.print("[WIFI] connected ip=");
   Serial.println(WiFi.localIP().toString());
-  Serial.print("Studio: http://");
+  Serial.print("[WIFI] studio http://");
   Serial.print(MDNS_NAME);
   Serial.println(".local/studio/");
-  Serial.print("Bridge: ws://");
+  Serial.print("[BRIDGE] waiting ws://");
   Serial.print(MDNS_NAME);
   Serial.println(BRIDGE_WS_PATH);
 }
 
-static void connectWifi() {
-  mode = PodMode::CONNECTING_WIFI;
+static void beginWifiConnect(const char* reason) {
+  if (wifiSsid.isEmpty()) return;
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(false);
+  Serial.printf("[WIFI] connecting (%s) ssid=%s\n", reason ? reason : "boot", wifiSsid.c_str());
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   lastWifiAttempt = millis();
-  drawScreen();
+  const unsigned long backoff = min<unsigned long>(30000UL, 2000UL * (1UL << min<uint8_t>(wifiRetryCount, 4)));
+  nextWifiRetryAt = millis() + backoff;
+  if (wifiRetryCount < 10) wifiRetryCount += 1;
+  mode = PodMode::CONNECTING_WIFI;
+  markUiDirty();
 }
 
-static void applyVolumeDelta(int delta) {
+static void applyVolumeStep(int delta) {
   if (delta == 0) return;
   playback.volume = clampVolume(playback.volume + delta);
-  pendingVolumeDelta += delta;
-  lastVolumeSend = 0;
   volumeOverlayUntil = millis() + 1200;
   volumeOverlayShown = true;
-  drawScreen();
+  markUiRegionDirty(UI_DIRTY_OVERLAY | UI_DIRTY_TIME | UI_DIRTY_PROGRESS);
+}
+
+static const uint8_t BUTTON_PINS[5] = {
+  PIN_BTN_PREV, PIN_BTN_PLAY, PIN_BTN_NEXT, PIN_BTN_VOL_DOWN, PIN_BTN_VOL_UP
+};
+static const char* BUTTON_NAMES[5] = { "PREV", "PLAY", "NEXT", "VOL-", "VOL+" };
+static const char* BUTTON_ACTIONS[5] = {
+  "PREVIOUS", "TOGGLE_PLAY", "NEXT", "VOLUME_DOWN", "VOLUME_UP"
+};
+
+static void IRAM_ATTR buttonIsr(void *arg) {
+  uint8_t idx = (uint8_t)(uintptr_t)arg;
+  if (idx < 5) {
+    portENTER_CRITICAL_ISR(&buttonMux);
+    pendingButtons |= (uint8_t)(1U << idx);
+    portEXIT_CRITICAL_ISR(&buttonMux);
+  }
 }
 
 static void handleButtons() {
-  static bool lastPrev = HIGH, lastPlay = HIGH, lastNext = HIGH, lastEnc = HIGH;
-  static unsigned long lastDebounce = 0;
   static unsigned long holdStart = 0;
-  bool prev = digitalRead(PIN_BTN_PREV);
-  bool play = digitalRead(PIN_BTN_PLAY);
-  bool next = digitalRead(PIN_BTN_NEXT);
-  bool enc = digitalRead(PIN_ENC_SW);
-  unsigned long now = millis();
+  static uint8_t lastLevel = 0x1F;
+  static unsigned long lastButtonAt[5] = {0, 0, 0, 0, 0};
+  uint8_t pending = 0;
+  portENTER_CRITICAL(&buttonMux);
+  pending = pendingButtons;
+  pendingButtons = 0;
+  portEXIT_CRITICAL(&buttonMux);
+  if (pending) {
+    for (uint8_t i = 0; i < 5; i += 1) {
+      if (!(pending & (1U << i))) continue;
+      if (digitalRead(BUTTON_PINS[i]) != LOW) continue;
+      if (millis() - lastButtonAt[i] < 250) continue;
+      lastButtonAt[i] = millis();
+      Serial.printf("[BTN] %s\n", BUTTON_NAMES[i]);
+      if (i == 3) applyVolumeStep(-5);
+      else if (i == 4) applyVolumeStep(5);
+      forwardCommand(BUTTON_ACTIONS[i], "button", "");
+      uint8_t levelNow = 0;
+      for (uint8_t j = 0; j < 5; j += 1) if (digitalRead(BUTTON_PINS[j]) == HIGH) levelNow |= (uint8_t)(1U << j);
+      lastLevel = levelNow;
+      return;
+    }
+  }
 
-  if (prev == LOW && next == LOW) {
-    if (holdStart == 0) holdStart = now;
-    if (now - holdStart > 8000) {
+  uint8_t level = 0;
+  for (uint8_t i = 0; i < 5; i += 1) {
+    if (digitalRead(BUTTON_PINS[i]) == HIGH) level |= (1U << i);
+  }
+  if (level != lastLevel) {
+    for (uint8_t i = 0; i < 5; i += 1) {
+      uint8_t mask = (uint8_t)(1U << i);
+      if (((level ^ lastLevel) & mask) && ((level & mask) == 0) && millis() - lastButtonAt[i] >= 250) {
+        lastButtonAt[i] = millis();
+        Serial.printf("[BTN] %s edge\n", BUTTON_NAMES[i]);
+        if (i == 3) applyVolumeStep(-5);
+        else if (i == 4) applyVolumeStep(5);
+        forwardCommand(BUTTON_ACTIONS[i], "button", "");
+        lastLevel = level;
+        return;
+      }
+    }
+    lastLevel = level;
+  }
+
+  if (digitalRead(PIN_BTN_PREV) == LOW && digitalRead(PIN_BTN_NEXT) == LOW) {
+    if (holdStart == 0) holdStart = millis();
+    if (millis() - holdStart > 8000) {
       if (displayOk) {
-        display.clearDisplay();
+        clearPodDisplay();
         display.setTextSize(1);
         display.setTextColor(POD_COLOR_ON);
         display.setCursor(4, 16);
         display.print(displayClipped("Resetting Wi-Fi...", (PIXELPOD_DISPLAY_WIDTH - 8) / 6));
-        display.display();
+        presentPodDisplay();
       }
       clearWifi();
       delay(500);
@@ -1392,72 +1905,25 @@ static void handleButtons() {
   } else {
     holdStart = 0;
   }
-
-  if (now - lastDebounce < 40) {
-    lastPrev = prev;
-    lastPlay = play;
-    lastNext = next;
-    lastEnc = enc;
-    return;
-  }
-  if (lastPrev == HIGH && prev == LOW) {
-    forwardCommand("PREVIOUS", "button", "");
-    lastDebounce = now;
-  }
-  if (lastPlay == HIGH && play == LOW) {
-    forwardCommand("TOGGLE_PLAY", "button", "");
-    lastDebounce = now;
-  }
-  if (lastNext == HIGH && next == LOW) {
-    forwardCommand("NEXT", "button", "");
-    lastDebounce = now;
-  }
-  if (lastEnc == HIGH && enc == LOW) {
-    forwardCommand("TOGGLE_PLAY", "encoder", "");
-    lastDebounce = now;
-  }
-  lastPrev = prev;
-  lastPlay = play;
-  lastNext = next;
-  lastEnc = enc;
-}
-
-static void handleEncoder() {
-  encoder.tick();
-  long pos = encoder.getPosition();
-  if (pos != lastEncoderPos) {
-    long diff = pos - lastEncoderPos;
-    lastEncoderPos = pos;
-    int steps = (int)diff;
-    if (steps > 3) steps = 3;
-    if (steps < -3) steps = -3;
-    applyVolumeDelta(steps * 5);
-  }
-  if (pendingVolumeDelta != 0 && millis() - lastVolumeSend > 180) {
-    int delta = pendingVolumeDelta;
-    pendingVolumeDelta = 0;
-    while (delta >= 10) {
-      forwardCommand("VOLUME_UP", "encoder", "");
-      delta -= 10;
-    }
-    while (delta <= -10) {
-      forwardCommand("VOLUME_DOWN", "encoder", "");
-      delta += 10;
-    }
-    if (delta > 0) forwardCommand("VOLUME_UP", "encoder", "");
-    if (delta < 0) forwardCommand("VOLUME_DOWN", "encoder", "");
-    lastVolumeSend = millis();
-  }
 }
 
 void setup() {
   bootMillis = millis();
   Serial.begin(115200);
   delay(200);
-  pinMode(PIN_BTN_PREV, INPUT_PULLUP);
-  pinMode(PIN_BTN_PLAY, INPUT_PULLUP);
-  pinMode(PIN_BTN_NEXT, INPUT_PULLUP);
-  pinMode(PIN_ENC_SW, INPUT_PULLUP);
+  Serial.printf("BOOT reset=%d heap=%u\n", (int)esp_reset_reason(), (unsigned)ESP.getFreeHeap());
+  for (uint8_t i = 0; i < 5; i += 1) {
+    pinMode(BUTTON_PINS[i], INPUT_PULLUP);
+  }
+  Serial.printf("BTN idle: %s=%d %s=%d %s=%d %s=%d %s=%d\n",
+                BUTTON_NAMES[0], digitalRead(BUTTON_PINS[0]),
+                BUTTON_NAMES[1], digitalRead(BUTTON_PINS[1]),
+                BUTTON_NAMES[2], digitalRead(BUTTON_PINS[2]),
+                BUTTON_NAMES[3], digitalRead(BUTTON_PINS[3]),
+                BUTTON_NAMES[4], digitalRead(BUTTON_PINS[4]));
+  for (uint8_t i = 0; i < 5; i += 1) {
+    attachInterruptArg(digitalPinToInterrupt(BUTTON_PINS[i]), buttonIsr, (void*)(uintptr_t)i, FALLING);
+  }
 
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   displayOk = initDisplay();
@@ -1472,10 +1938,10 @@ void setup() {
   deviceWs.onEvent([](AsyncWebSocket *ws, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
     if (type == WS_EVT_CONNECT) {
       deviceLastSeen = millis();
-      statusRefreshPending = true;
+      markUiRegionDirty(UI_DIRTY_HEADER);
     } else if (type == WS_EVT_DISCONNECT) {
       deviceLastSeen = millis();
-      statusRefreshPending = true;
+      markUiRegionDirty(UI_DIRTY_HEADER);
     } else if (type == WS_EVT_DATA) {
       AwsFrameInfo *info = (AwsFrameInfo*)arg;
       if (!info->final || info->index != 0 || info->opcode != WS_TEXT) return;
@@ -1491,15 +1957,11 @@ void setup() {
   });
   bridgeWs.onEvent([](AsyncWebSocket *ws, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
     if (type == WS_EVT_CONNECT) {
-      Serial.println("Bridge client connected");
+      Serial.printf("[BRIDGE] ws connect client=%u\n", (unsigned)client->id());
     } else if (type == WS_EVT_DISCONNECT) {
-      if (client->id() == bridgeClientId) {
-        bridgeConnected = false;
-        bridgeClientId = 0;
-        controlledTab.present = false;
-        broadcastDeviceState("DISCONNECTED");
-        drawScreen();
-      }
+      Serial.printf("[BRIDGE] ws disconnect client=%u\n", (unsigned)client->id());
+      pendingBridgeDisconnectId = client->id();
+      pendingBridgeCleanup = true;
     } else if (type == WS_EVT_DATA) {
       AwsFrameInfo *info = (AwsFrameInfo*)arg;
       if (!info->final || info->index != 0 || info->opcode != WS_TEXT) return;
@@ -1508,11 +1970,18 @@ void setup() {
       for (size_t i = 0; i < len; i += 1) text.concat((char)data[i]);
       handleBridgeData(client, text);
     } else if (type == WS_EVT_ERROR) {
-      Serial.println("Bridge client error");
+      Serial.printf("[BRIDGE] ws error client=%u\n", (unsigned)client->id());
     }
   });
 
   server.on("/", HTTP_GET, handleRootRequest);
+  server.on("/generate_204", HTTP_GET, handleCaptivePortalRequest);
+  server.on("/gen_204", HTTP_GET, handleCaptivePortalRequest);
+  server.on("/hotspot-detect.html", HTTP_GET, handleCaptivePortalRequest);
+  server.on("/canonical.html", HTTP_GET, handleCaptivePortalRequest);
+  server.on("/connecttest.txt", HTTP_GET, handleCaptivePortalRequest);
+  server.on("/redirect", HTTP_GET, handleCaptivePortalRequest);
+  server.on("/fwlink", HTTP_GET, handleCaptivePortalRequest);
   server.on("/save", HTTP_POST, handleSaveRequest);
   server.on(STATUS_PATH, HTTP_GET, [](AsyncWebServerRequest *request) { sendJson(request, 200, buildStatusJson()); });
   server.on(NOW_PLAYING_PATH, HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -1540,10 +2009,28 @@ void setup() {
   server.serveStatic("/studio/", LittleFS, "/studio/").setDefaultFile("index.html");
   server.addHandler(&deviceWs);
   server.addHandler(&bridgeWs);
-  server.begin();
 
-  if (wifiSsid.isEmpty()) startSetupPortal();
-  else connectWifi();
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+      wifiWasConnected = true;
+      wifiRetryCount = 0;
+      wifiStateDirty = true;
+      Serial.printf("[WIFI] got ip %s\n", WiFi.localIP().toString().c_str());
+    } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      Serial.printf("[WIFI] disconnected reason=%d\n", (int)info.wifi_sta_disconnected.reason);
+      wifiWasConnected = false;
+      wifiStateDirty = true;
+    }
+  });
+  if (wifiSsid.isEmpty()) {
+    startSetupPortal();
+  } else {
+    beginWifiConnect("boot");
+  }
+  server.begin();
+  Serial.println("[SYS] http/ws started");
 }
 
 void loop() {
@@ -1555,24 +2042,44 @@ void loop() {
   }
   if (mode == PodMode::SETUP) {
     dns.processNextRequest();
+    handleButtons();
   } else {
-    if (WiFi.status() == WL_CONNECTED) {
+    const bool wifiConnected = (WiFi.status() == WL_CONNECTED);
+    if (wifiStateDirty) {
+      wifiStateDirty = false;
+      markUiDirty();
+    }
+
+    if (wifiConnected) {
       if (mode != PodMode::READY) {
         mode = PodMode::READY;
         lastError = "";
         startServices();
-        drawScreen();
+        Serial.println("[BRIDGE] waiting for extension");
+        markUiDirty();
       }
       deviceWs.cleanupClients();
       bridgeWs.cleanupClients();
 
+      if (pendingBridgeCleanup) {
+        uint32_t disconnectedId = pendingBridgeDisconnectId;
+        pendingBridgeDisconnectId = 0;
+        pendingBridgeCleanup = false;
+        if (bridgeConnected && disconnectedId == bridgeClientId) {
+          resetBridgeSession("disconnect", true);
+        }
+      }
+      if (pendingBridgePong && bridgeConnected) {
+        pendingBridgePong = false;
+        bridgeLastSeen = millis();
+      }
+
       if (bridgeConnected && bridgeClientId != 0) {
-        if (millis() - bridgeLastSeen > STALE_MS) {
-          bridgeConnected = false;
-          bridgeClientId = 0;
-          controlledTab.present = false;
-          broadcastDeviceState("DISCONNECTED");
-          drawScreen();
+        AsyncWebSocketClient *bridgeClient = bridgeWs.client(bridgeClientId);
+        if (!bridgeClient || bridgeClient->status() != WS_CONNECTED) {
+          resetBridgeSession("client-gone", true);
+        } else if (millis() - bridgeLastSeen > STALE_MS) {
+          resetBridgeSession("heartbeat-timeout", true);
         } else if (millis() - lastBridgePing > HEARTBEAT_MS) {
           sendBridgePing();
           lastBridgePing = millis();
@@ -1584,46 +2091,42 @@ void loop() {
           commandSlots[i].status = "TIMEOUT";
           commandSlots[i].errorCode = "COMMAND_TIMEOUT";
           if (lastCommand.commandId == commandSlots[i].commandId) lastCommand = commandSlots[i];
+          Serial.printf("[CMD] timeout %s\n", commandSlots[i].commandId.c_str());
           broadcastCommandAck(commandSlots[i]);
         }
       }
 
       handleButtons();
-      handleEncoder();
     } else {
-      if (mode == PodMode::READY) {
-        bridgeConnected = false;
-        bridgeClientId = 0;
+      if (mode == PodMode::READY || bridgeConnected) {
+        resetBridgeSession("wifi-lost", true);
         mode = PodMode::CONNECTING_WIFI;
-        lastWifiAttempt = millis();
-        broadcastDeviceState("DISCONNECTED");
-      }
-      if (mode == PodMode::CONNECTING_WIFI && millis() - lastWifiAttempt > WIFI_CONNECT_TIMEOUT_MS) {
         lastError = "Retrying Wi-Fi";
-        drawScreen();
-        WiFi.disconnect();
-        WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-        lastWifiAttempt = millis();
+        markUiDirty();
       }
+      if (mode != PodMode::CONNECTING_WIFI) mode = PodMode::CONNECTING_WIFI;
+      if ((long)(millis() - nextWifiRetryAt) >= 0) {
+        beginWifiConnect("retry");
+      }
+      handleButtons();
     }
-  }
-
-  if (statusRefreshPending) {
-    statusRefreshPending = false;
-    drawScreen();
   }
 
   if (volumeOverlayShown && millis() >= volumeOverlayUntil) {
     volumeOverlayShown = false;
-    drawScreen();
+    markUiRegionDirty(UI_DIRTY_OVERLAY | UI_DIRTY_TIME | UI_DIRTY_PROGRESS);
   }
 
-  if (millis() - lastUi > UI_TICK_MS) {
+  if (uiCache.dirty || millis() - lastUi > UI_TICK_MS) {
     lastUi = millis();
-    static unsigned long lastDraw = 0;
-    if (millis() - lastDraw > 1000) {
-      lastDraw = millis();
-      drawScreen();
-    }
+    drawScreen(false);
   }
+
+#if defined(PIXELPOD_DISPLAY_ST7735) && PIXELPOD_ENABLE_ARTWORK_FETCH
+  static unsigned long lastArtworkPoll = 0;
+  if (mode == PodMode::READY && WiFi.status() == WL_CONNECTED && millis() - lastArtworkPoll > 1500) {
+    lastArtworkPoll = millis();
+    refreshArtwork();
+  }
+#endif
 }

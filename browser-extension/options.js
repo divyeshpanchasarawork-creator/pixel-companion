@@ -35,10 +35,33 @@ chrome.runtime.sendMessage({ type: 'options:getUrl' }, (res) => {
   if (tokenInput && res) tokenInput.value = res.pairingToken || '';
 });
 
+function originPatternsForBridgeUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.host;
+    return [`http://${host}/*`, `https://${host}/*`, `ws://${host}/*`, `wss://${host}/*`];
+  } catch {
+    return [];
+  }
+}
+
+function ensureBridgePermission(value, cb) {
+  const origins = originPatternsForBridgeUrl(value);
+  if (!origins.length) return cb(false);
+  chrome.permissions.contains({ origins }, (has) => {
+    if (chrome.runtime.lastError) return cb(false);
+    if (has) return cb(true);
+    chrome.permissions.request({ origins }, (granted) => {
+      if (chrome.runtime.lastError) return cb(false);
+      cb(Boolean(granted));
+    });
+  });
+}
+
 document.getElementById('save').addEventListener('click', () => {
   const value = input.value.trim();
   if (!isAllowedBridgeUrl(value)) {
-    show('Use a local URL like ws://pixelpod.local/ws/bridge/youtube-music or ws://127.0.0.1:7123/ws/bridge/youtube-music (Mac test mode).', true);
+    show('Use a local URL like ws://192.168.29.28/ws/bridge/youtube-music, ws://pixelpod.local/ws/bridge/youtube-music, or ws://127.0.0.1:7123/ws/bridge/youtube-music (Mac test mode).', true);
     return;
   }
   const token = tokenInput ? tokenInput.value.trim() : '';
@@ -46,14 +69,20 @@ document.getElementById('save').addEventListener('click', () => {
     show('Use a 4-32 character pairing token from Pixel Pod, or leave it blank for Mac test mode.', true);
     return;
   }
-  chrome.runtime.sendMessage({ type: 'options:saveUrl', url: value }, (res) => {
-    if (!res || !res.ok) {
-      show((res && res.error) || 'Could not save.', true);
+  ensureBridgePermission(value, (granted) => {
+    if (!granted) {
+      show('Permission for this Pixel Pod address was not granted.', true);
       return;
     }
-    chrome.runtime.sendMessage({ type: 'options:saveToken', pairingToken: token }, (tokenRes) => {
-      if (tokenRes && tokenRes.ok) show('Saved. The extension will connect now.', false);
-      else show((tokenRes && tokenRes.error) || 'Could not save pairing token.', true);
+    chrome.runtime.sendMessage({ type: 'options:saveUrl', url: value }, (res) => {
+      if (!res || !res.ok) {
+        show((res && res.error) || 'Could not save.', true);
+        return;
+      }
+      chrome.runtime.sendMessage({ type: 'options:saveToken', pairingToken: token }, (tokenRes) => {
+        if (tokenRes && tokenRes.ok) show('Saved. The extension will connect now.', false);
+        else show((tokenRes && tokenRes.error) || 'Could not save pairing token.', true);
+      });
     });
   });
 });
