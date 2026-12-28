@@ -1439,18 +1439,32 @@ static void refreshArtwork() {
           int imageWidth = jpeg.getWidth();
           int imageHeight = jpeg.getHeight();
           if (imageWidth > 0 && imageHeight > 0) {
+            static const int scaleOptions[] = {0, JPEG_SCALE_HALF, JPEG_SCALE_QUARTER, JPEG_SCALE_EIGHTH};
+            static const int scaleShifts[] = {0, 1, 2, 3};
+            int decodeOption = 0;
+            int scaleShift = 0;
+            int scaledWidth = imageWidth;
+            int scaledHeight = imageHeight;
+            for (int i = 1; i < 4; i += 1) {
+              int candidateWidth = (imageWidth + ((1 << scaleShifts[i]) - 1)) >> scaleShifts[i];
+              int candidateHeight = (imageHeight + ((1 << scaleShifts[i]) - 1)) >> scaleShifts[i];
+              if (candidateWidth >= PIXELPOD_ART_SIZE && candidateHeight >= PIXELPOD_ART_SIZE) {
+                decodeOption = scaleOptions[i];
+                scaleShift = scaleShifts[i];
+                scaledWidth = candidateWidth;
+                scaledHeight = candidateHeight;
+              }
+            }
             int cropSize = PIXELPOD_ART_SIZE;
-            if (imageWidth < cropSize) cropSize = imageWidth;
-            if (imageHeight < cropSize) cropSize = imageHeight;
-            if (cropSize > imageWidth) cropSize = imageWidth;
-            if (cropSize > imageHeight) cropSize = imageHeight;
-            artworkCropX = imageWidth > cropSize ? ((imageWidth - cropSize) / 2) : 0;
-            artworkCropY = imageHeight > cropSize ? ((imageHeight - cropSize) / 2) : 0;
-            if (artworkCropX + cropSize > imageWidth) artworkCropX = imageWidth - cropSize;
-            if (artworkCropY + cropSize > imageHeight) artworkCropY = imageHeight - cropSize;
-            Serial.printf("[ART] decode size=%dx%d crop=%d@%d,%d\n", imageWidth, imageHeight, cropSize, artworkCropX, artworkCropY);
+            if (scaledWidth < cropSize) cropSize = scaledWidth;
+            if (scaledHeight < cropSize) cropSize = scaledHeight;
+            artworkCropX = scaledWidth > cropSize ? ((scaledWidth - cropSize) / 2) : 0;
+            artworkCropY = scaledHeight > cropSize ? ((scaledHeight - cropSize) / 2) : 0;
+            if (artworkCropX + cropSize > scaledWidth) artworkCropX = scaledWidth - cropSize;
+            if (artworkCropY + cropSize > scaledHeight) artworkCropY = scaledHeight - cropSize;
+            Serial.printf("[ART] decode size=%dx%d scale=1/%d crop=%d@%d,%d\n", imageWidth, imageHeight, 1 << scaleShift, cropSize, artworkCropX, artworkCropY);
             jpeg.setPixelType(RGB565_LITTLE_ENDIAN);
-            ok = jpeg.decode(0, 0, 0) == 1;
+            ok = jpeg.decode(0, 0, decodeOption) == 1;
           }
         }
       }
