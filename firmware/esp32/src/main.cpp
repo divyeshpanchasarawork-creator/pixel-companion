@@ -1153,7 +1153,9 @@ static void drawScrollingText(const String &text, int x, int y, int width, unsig
   int offset = (int)(((millis() - start) / 80UL) % (unsigned long)cycle);
   const int yTop = y - 10;
   display.setTextWrap(false);
+#if !defined(PIXELPOD_DISPLAY_ST7735)
   display.fillRect(x, yTop, width, 12, POD_COLOR_OFF);
+#endif
   for (int pass = 0; pass < 3; pass += 1) {
     int drawX = x - offset + (pass * cycle);
     if (drawX > x + width) break;
@@ -1173,16 +1175,16 @@ static void drawBar(int x, int y, int width, int height, int percent) {
 static void drawVolumeOverlay() {
 #if defined(PIXELPOD_DISPLAY_ST7735)
   const int x = 8;
-  const int y = 144;
+  const int y = PIXELPOD_VOLUME_Y;
   const int w = 112;
-  const int h = 14;
+  const int h = PIXELPOD_VOLUME_H;
   display.fillRect(x, y, w, h, POD_COLOR_OFF);
   display.drawRect(x, y, w, h, POD_COLOR_ON);
   display.setFont(&TomThumb);
-  display.setCursor(x + 4, y + 10);
+  display.setCursor(x + 4, y + 9);
   display.print("VOL");
   String value = String(playback.volume) + "%";
-  drawRightText(value, x + w - 4, y + 10);
+  drawRightText(value, x + w - 4, y + 9);
   display.setFont(NULL);
   drawBar(x + 24, y + 5, w - 50, 4, playback.volume);
 #else
@@ -1259,7 +1261,10 @@ static String normalizeArtworkUrl(const String &url) {
   if (eq <= slash) return url;
   String suffix = url.substring(eq + 1);
   if (suffix.length() == 0 || (suffix[0] != 'w' && suffix[0] != 's')) return url;
-  return url.substring(0, eq) + "=w80-h80-l90-rj";
+  char suffixBuf[24];
+  snprintf(suffixBuf, sizeof(suffixBuf), "=w%d-h%d-l90-rj",
+           (int)PIXELPOD_ART_SIZE, (int)PIXELPOD_ART_SIZE);
+  return url.substring(0, eq) + suffixBuf;
 }
 
 static bool isAllowedArtworkHost(const String &url) {
@@ -1287,11 +1292,12 @@ static bool isAllowedArtworkHost(const String &url) {
 #if defined(PIXELPOD_DISPLAY_ST7735)
 static int jpegDrawCallback(JPEGDRAW *draw) {
   if (!draw || !draw->pPixels) return 1;
-  int stride = draw->iWidthUsed;
-  if (stride <= 0 || draw->iHeight <= 0) return 1;
+  int stride = draw->iWidth;
+  int validWidth = draw->iWidthUsed;
+  if (stride <= 0 || validWidth <= 0 || draw->iHeight <= 0) return 1;
   int sx0 = draw->x > artworkCropX ? draw->x : artworkCropX;
   int sy0 = draw->y > artworkCropY ? draw->y : artworkCropY;
-  int sx1 = draw->x + stride;
+  int sx1 = draw->x + validWidth;
   int sy1 = draw->y + draw->iHeight;
   int cropEndX = artworkCropX + PIXELPOD_ART_SIZE;
   int cropEndY = artworkCropY + PIXELPOD_ART_SIZE;
@@ -1464,8 +1470,9 @@ static void refreshArtwork() {
 static int marqueeOffset(const String &text, int width, unsigned long start) {
   int textWidth = displayTextWidth(text);
   if (textWidth <= width || width <= 0) return 0;
-  int cycle = textWidth + 18;
-  return (int)(((millis() - start) / 70UL) % (unsigned long)cycle);
+  int cycle = displayTextWidth(text + "   ");
+  if (cycle < 1) cycle = textWidth + 18;
+  return (int)(((millis() - start) / 80UL) % (unsigned long)cycle);
 }
 
 static String statusSignature() {
@@ -1490,7 +1497,11 @@ static String statusSignature() {
 }
 
 static void drawHeaderRegion() {
+#if defined(PIXELPOD_DISPLAY_ST7735)
+  display.fillRect(0, 0, PIXELPOD_DISPLAY_WIDTH, PIXELPOD_HEADER_H, POD_COLOR_OFF);
+#else
   display.fillRect(0, 0, PIXELPOD_DISPLAY_WIDTH, 14, POD_COLOR_OFF);
+#endif
   display.setFont(NULL);
   display.setCursor(4, 2);
 #if defined(PIXELPOD_DISPLAY_ST7735)
@@ -1601,7 +1612,8 @@ static void drawScreen(bool force) {
       display.drawRect(PIXELPOD_ART_X, PIXELPOD_ART_Y, PIXELPOD_ART_SIZE, PIXELPOD_ART_SIZE, POD_COLOR_MUTED);
       String label = "NO ART";
       display.setFont(NULL);
-      display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2, PIXELPOD_ART_Y + 38);
+      display.setCursor(PIXELPOD_ART_X + (PIXELPOD_ART_SIZE - displayTextWidth(label)) / 2,
+                        PIXELPOD_ART_Y + PIXELPOD_ART_SIZE / 2 - 3);
       display.print(label);
     }
   }
@@ -1613,9 +1625,9 @@ static void drawScreen(bool force) {
   if (titleChanged || titleOffset != uiCache.titleOffset) {
     uiCache.titleOffset = titleOffset;
     uiCache.title = playback.title;
-    display.fillRect(0, 98, 128, 18, POD_COLOR_OFF);
+    display.fillRect(0, PIXELPOD_TITLE_Y, PIXELPOD_DISPLAY_WIDTH, PIXELPOD_TITLE_H, POD_COLOR_OFF);
     display.setFont(NULL);
-    drawScrollingText(playback.title, 4, 100, 120, uiCache.titleMarqueeStart);
+    drawScrollingText(playback.title, 4, PIXELPOD_TITLE_TEXT_Y, 120, uiCache.titleMarqueeStart);
   }
 
   display.setFont(&TomThumb);
@@ -1625,16 +1637,16 @@ static void drawScreen(bool force) {
   if (artistChanged || artistOffset != uiCache.artistOffset) {
     uiCache.artistOffset = artistOffset;
     uiCache.artist = playback.artist;
-    display.fillRect(0, 118, 128, 20, POD_COLOR_OFF);
+    display.fillRect(0, PIXELPOD_ARTIST_Y, PIXELPOD_DISPLAY_WIDTH, PIXELPOD_ARTIST_H, POD_COLOR_OFF);
     display.setFont(&TomThumb);
-    drawScrollingText(playback.artist, 4, 132, 120, uiCache.artistMarqueeStart);
+    drawScrollingText(playback.artist, 4, PIXELPOD_ARTIST_TEXT_Y, 120, uiCache.artistMarqueeStart);
   }
   display.setFont(NULL);
 
   int progressPercent = playback.durationSeconds > 0 ? playback.positionSeconds * 100 / playback.durationSeconds : 0;
   if (overlayActive) {
     if (dirty & (UI_DIRTY_OVERLAY | UI_DIRTY_TIME | UI_DIRTY_PROGRESS)) {
-      display.fillRect(4, 140, 120, 19, POD_COLOR_OFF);
+      display.fillRect(0, PIXELPOD_FOOTER_Y, PIXELPOD_DISPLAY_WIDTH, PIXELPOD_FOOTER_H, POD_COLOR_OFF);
       drawVolumeOverlay();
     }
   } else if ((dirty & (UI_DIRTY_TIME | UI_DIRTY_PROGRESS)) ||
@@ -1644,12 +1656,12 @@ static void drawScreen(bool force) {
     uiCache.positionSeconds = playback.positionSeconds;
     uiCache.durationSeconds = playback.durationSeconds;
     uiCache.progressPercent = progressPercent;
-    display.fillRect(4, 140, 120, 19, POD_COLOR_OFF);
+    display.fillRect(0, PIXELPOD_FOOTER_Y, PIXELPOD_DISPLAY_WIDTH, PIXELPOD_FOOTER_H, POD_COLOR_OFF);
     display.setFont(NULL);
-    display.setCursor(4, 142);
+    display.setCursor(4, PIXELPOD_FOOTER_TIME_Y);
     display.print(formatTimeLocal(playback.positionSeconds));
-    drawRightText(formatTimeLocal(playback.durationSeconds), 124, 142);
-    drawBar(4, 150, 120, 2, progressPercent);
+    drawRightText(formatTimeLocal(playback.durationSeconds), 124, PIXELPOD_FOOTER_TIME_Y);
+    drawBar(4, PIXELPOD_FOOTER_BAR_Y, 120, 2, progressPercent);
   }
 #else
   if (dirty & UI_DIRTY_HEADER) drawHeaderRegion();

@@ -48,9 +48,22 @@ static constexpr uint8_t OLED_HEIGHT = 64;
 #if defined(PIXELPOD_DISPLAY_ST7735)
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 128;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 160;
-static constexpr uint8_t PIXELPOD_ART_SIZE = 80;
-static constexpr uint8_t PIXELPOD_ART_X = 24;
+static constexpr uint8_t PIXELPOD_ART_SIZE = 89;
+static constexpr uint8_t PIXELPOD_ART_X = 20;
 static constexpr uint8_t PIXELPOD_ART_Y = 16;
+static constexpr uint8_t PIXELPOD_HEADER_H = 13;
+static constexpr uint8_t PIXELPOD_TITLE_Y = 110;
+static constexpr uint8_t PIXELPOD_TITLE_H = 13;
+static constexpr uint8_t PIXELPOD_TITLE_TEXT_Y = 113;
+static constexpr uint8_t PIXELPOD_ARTIST_Y = 128;
+static constexpr uint8_t PIXELPOD_ARTIST_H = 8;
+static constexpr uint8_t PIXELPOD_ARTIST_TEXT_Y = 133;
+static constexpr uint8_t PIXELPOD_FOOTER_Y = 139;
+static constexpr uint8_t PIXELPOD_FOOTER_H = 21;
+static constexpr uint8_t PIXELPOD_FOOTER_TIME_Y = 141;
+static constexpr uint8_t PIXELPOD_FOOTER_BAR_Y = 152;
+static constexpr uint8_t PIXELPOD_VOLUME_Y = 141;
+static constexpr uint8_t PIXELPOD_VOLUME_H = 17;
 #else
 static constexpr uint8_t PIXELPOD_DISPLAY_WIDTH = 64;
 static constexpr uint8_t PIXELPOD_DISPLAY_HEIGHT = 128;
