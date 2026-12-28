@@ -33,11 +33,14 @@ function isAllowedBridgeUrl(value) {
   try {
     const url = new URL(value);
     const host = url.hostname;
-    const allowedHost =
-      host === 'localhost' || host === '127.0.0.1' || host === 'pixelpod.local' ||
-      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
-      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host);
+    const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    const allowedIp = !!m && m.slice(1).every((p) => Number(p) >= 0 && Number(p) <= 255) && (
+      Number(m[1]) === 127 ||
+      Number(m[1]) === 10 ||
+      (Number(m[1]) === 192 && Number(m[2]) === 168) ||
+      (Number(m[1]) === 172 && Number(m[2]) >= 16 && Number(m[2]) <= 31)
+    );
+    const allowedHost = host === 'localhost' || host === 'pixelpod.local' || allowedIp;
     const allowedPath = url.pathname === '/ws/bridge/youtube-music' || url.pathname === '/ws/bridge/youtube-music/';
     return (url.protocol === 'ws:' || url.protocol === 'wss:') && allowedHost && allowedPath;
   } catch {

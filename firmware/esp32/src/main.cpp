@@ -1141,32 +1141,25 @@ static void drawStatusIcons(int rightX, int y, bool wifiOn, bool wifiConnecting,
 }
 
 static void drawScrollingText(const String &text, int x, int y, int width, unsigned long start) {
-  if (text.isEmpty() || width <= 0) return;
-  int gap = 18;
   int textWidth = displayTextWidth(text);
-  if (textWidth <= width) {
+  if (textWidth <= width || width <= 0) {
     display.setCursor(x, y);
-    display.print(text);
+    display.print(displayClipped(text, width / 6));
     return;
   }
-  int cycle = textWidth + gap;
-  int offset = (int)(((millis() - start) / 70UL) % (unsigned long)cycle);
-  int clipEnd = x + width;
-  for (int pass = 0; pass < 2; pass += 1) {
-    int charX = x - offset + pass * cycle;
-    if (charX >= clipEnd) break;
-    for (int i = 0; i < text.length(); ) {
-      int next = i + 1;
-      while (next < text.length() && (((uint8_t)text[next] & 0xC0) == 0x80)) next += 1;
-      int charW = displayTextWidth(text.substring(i, next));
-      if (charX + charW > x && charX + charW <= clipEnd) {
-        display.setCursor(charX, y);
-        display.print(text.substring(i, next));
-      }
-      charX += charW;
-      i = next;
-      if (charX >= clipEnd) break;
-    }
+  String padded = text + "   ";
+  int cycle = displayTextWidth(padded);
+  if (cycle < 1) cycle = textWidth + 18;
+  int offset = (int)(((millis() - start) / 80UL) % (unsigned long)cycle);
+  const int yTop = y - 10;
+  display.setTextWrap(false);
+  display.fillRect(x, yTop, width, 12, POD_COLOR_OFF);
+  for (int pass = 0; pass < 3; pass += 1) {
+    int drawX = x - offset + (pass * cycle);
+    if (drawX > x + width) break;
+    if (drawX + textWidth < x) continue;
+    display.setCursor(drawX, y);
+    display.print(text);
   }
 }
 
