@@ -72,7 +72,7 @@ static constexpr uint8_t PIXELPOD_ART_X = 0;
 static constexpr uint8_t PIXELPOD_ART_Y = 0;
 #endif
 
-static constexpr size_t PIXELPOD_ARTWORK_MAX_BYTES = 24576;
+static constexpr size_t PIXELPOD_ARTWORK_MAX_BYTES = 32768;
 static constexpr size_t PIXELPOD_ARTWORK_URL_MAX = 512;
 static constexpr unsigned long PIXELPOD_ARTWORK_RETRY_MS = 15000;
 #ifndef PIXELPOD_ENABLE_ARTWORK_FETCH

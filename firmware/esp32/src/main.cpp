@@ -1365,6 +1365,7 @@ static void refreshArtwork() {
   unsigned long artStarted = millis();
   size_t fetchedBytes = 0;
   int httpCode = -1;
+  int contentSize = -1;
   memset(artworkDecodePixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
   WiFiClientSecure client;
   client.setCACert(PIXELPOD_GOOGLE_ROOTS);
@@ -1383,8 +1384,9 @@ static void refreshArtwork() {
     int code = http.GET();
     feedLoopWDT();
     httpCode = code;
-    int size = http.getSize();
-    if (code == HTTP_CODE_OK && (size < 0 || (size_t)size <= PIXELPOD_ARTWORK_MAX_BYTES)) {
+    contentSize = http.getSize();
+    int size = contentSize;
+    if (code == HTTP_CODE_OK) {
       WiFiClient *stream = http.getStreamPtr();
       size_t total = 0;
       unsigned long fetchStart = millis();
@@ -1461,7 +1463,7 @@ static void refreshArtwork() {
     artworkHasImage = false;
     artworkFailedUrl = url;
     artworkFailedAt = millis();
-    Serial.printf("[ART] fail code=%d bytes=%u %lums heap=%u err=%s\n", httpCode, (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap(), http.errorToString(httpCode).c_str());
+    Serial.printf("[ART] fail code=%d size=%d bytes=%u %lums heap=%u err=%s\n", httpCode, contentSize, (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap(), http.errorToString(httpCode).c_str());
   }
   markUiRegionDirty(UI_DIRTY_ART);
 }
