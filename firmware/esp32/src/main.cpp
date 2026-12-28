@@ -174,7 +174,8 @@ static int artworkCropX = 0;
 static int artworkCropY = 0;
 static bool artworkValid = false;
 static bool artworkHasImage = false;
-static bool artworkBusy = false;
+static volatile bool artworkBusy = false;
+static volatile bool statePublishPending = false;
 static String artworkRequestedUrl;
 static String artworkLoadedUrl;
 static String artworkTaskUrl;
@@ -348,14 +349,22 @@ static bool isSameOriginRequest(AsyncWebServerRequest *request, bool requireOrig
          origin == "ws://" + host || origin == "wss://" + host;
 }
 
+static bool wsBroadcastSafe() {
+  return !artworkBusy && ESP.getFreeHeap() >= 60000;
+}
+
 static void serializeWs(AsyncWebSocket &ws, JsonDocument &doc) {
+  if (!wsBroadcastSafe()) {
+    statePublishPending = true;
+    return;
+  }
   String out;
   serializeJson(doc, out);
   ws.textAll(out);
 }
 
 static void serializeClient(AsyncWebSocketClient *client, JsonDocument &doc) {
-  if (!client) return;
+  if (!client || ESP.getFreeHeap() < 40000) return;
   String out;
   serializeJson(doc, out);
   client->text(out);
@@ -439,6 +448,10 @@ static void fillPlaybackJson(JsonObject target) {
 }
 
 static void publishCurrentState(AsyncWebSocketClient *client = nullptr) {
+  if (!client && !wsBroadcastSafe()) {
+    statePublishPending = true;
+    return;
+  }
   JsonDocument doc;
   doc["protocolVersion"] = 1;
   doc["type"] = "STATE_UPDATE";
@@ -467,6 +480,7 @@ static void sendDeviceState(AsyncWebSocketClient *client, const String &state) {
 }
 
 static void broadcastDeviceState(const String &state) {
+  if (!wsBroadcastSafe()) return;
   for (AsyncWebSocketClient &entry : deviceWs.getClients()) {
     AsyncWebSocketClient *client = &entry;
     sendDeviceState(client, state);
@@ -474,7 +488,7 @@ static void broadcastDeviceState(const String &state) {
 }
 
 static void broadcastCommandAck(const CommandRecord &record) {
-  if (record.commandId.isEmpty()) return;
+  if (record.commandId.isEmpty() || !wsBroadcastSafe()) return;
   JsonDocument doc;
   doc["protocolVersion"] = 1;
   doc["type"] = "COMMAND_ACK";
@@ -2171,4 +2185,8 @@ void loop() {
     refreshArtwork();
   }
 #endif
+  if (statePublishPending && wsBroadcastSafe()) {
+    statePublishPending = false;
+    publishCurrentState();
+  }
 }
