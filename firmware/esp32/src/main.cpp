@@ -176,14 +176,14 @@ static bool artworkValid = false;
 static bool artworkHasImage = false;
 static volatile bool artworkBusy = false;
 static volatile bool statePublishPending = false;
+static volatile bool commandAckPending = false;
+static CommandRecord pendingCommandAck;
 static String artworkRequestedUrl;
 static String artworkLoadedUrl;
-static String artworkTaskUrl;
 static String artworkFailedUrl;
 static unsigned long artworkFailedAt = 0;
 static JPEGDEC jpeg;
 static SemaphoreHandle_t artworkMutex = nullptr;
-static TaskHandle_t artworkTaskHandle = nullptr;
 #endif
 
 static void drawScreen(bool force = false);
@@ -488,7 +488,12 @@ static void broadcastDeviceState(const String &state) {
 }
 
 static void broadcastCommandAck(const CommandRecord &record) {
-  if (record.commandId.isEmpty() || !wsBroadcastSafe()) return;
+  if (record.commandId.isEmpty()) return;
+  if (!wsBroadcastSafe()) {
+    pendingCommandAck = record;
+    commandAckPending = true;
+    return;
+  }
   JsonDocument doc;
   doc["protocolVersion"] = 1;
   doc["type"] = "COMMAND_ACK";
@@ -2201,6 +2206,11 @@ void loop() {
     refreshArtwork();
   }
 #endif
+  if (commandAckPending && wsBroadcastSafe()) {
+    CommandRecord record = pendingCommandAck;
+    commandAckPending = false;
+    broadcastCommandAck(record);
+  }
   if (statePublishPending && wsBroadcastSafe()) {
     statePublishPending = false;
     publishCurrentState();
