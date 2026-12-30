@@ -9,22 +9,6 @@ function isAllowedPairingToken(value) {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{4,32}$/.test(value.trim());
 }
 
-function isAllowedBridgeUrl(value) {
-  try {
-    const url = new URL(value);
-    const host = url.hostname;
-    const allowedHost =
-      host === 'localhost' || host === '127.0.0.1' || host === 'pixelpod.local' ||
-      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
-      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host);
-    const allowedPath = url.pathname === '/ws/bridge/youtube-music' || url.pathname === '/ws/bridge/youtube-music/';
-    return (url.protocol === 'ws:' || url.protocol === 'wss:') && allowedHost && allowedPath;
-  } catch {
-    return false;
-  }
-}
-
 function show(message, isError) {
   statusEl.textContent = message;
   statusEl.className = isError ? 'error' : 'ok';

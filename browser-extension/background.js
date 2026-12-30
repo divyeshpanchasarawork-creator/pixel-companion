@@ -1,4 +1,7 @@
-const DEFAULT_URL = 'ws://pixelpod.local/ws/bridge/youtube-music';
+importScripts('bridge-url.js');
+
+const DEFAULT_URL = globalThis.DEFAULT_BRIDGE_URL;
+const isAllowedBridgeUrl = globalThis.isAllowedBridgeUrl;
 const KEY = 'bridgeUrl';
 const TAB_KEY = 'controlledTabId';
 const TOKEN_KEY = 'pairingToken';
@@ -25,28 +28,10 @@ let reconnectDelay = 1000;
 let pingTimer = null;
 let watchdogTimer = null;
 let connectPending = null;
+let connectStartedAt = 0;
 let connectGeneration = 0;
 let authBlocked = false;
 let lastWsMessageAt = 0;
-
-function isAllowedBridgeUrl(value) {
-  try {
-    const url = new URL(value);
-    const host = url.hostname;
-    const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-    const allowedIp = !!m && m.slice(1).every((p) => Number(p) >= 0 && Number(p) <= 255) && (
-      Number(m[1]) === 127 ||
-      Number(m[1]) === 10 ||
-      (Number(m[1]) === 192 && Number(m[2]) === 168) ||
-      (Number(m[1]) === 172 && Number(m[2]) >= 16 && Number(m[2]) <= 31)
-    );
-    const allowedHost = host === 'localhost' || host === 'pixelpod.local' || allowedIp;
-    const allowedPath = url.pathname === '/ws/bridge/youtube-music' || url.pathname === '/ws/bridge/youtube-music/';
-    return (url.protocol === 'ws:' || url.protocol === 'wss:') && allowedHost && allowedPath;
-  } catch {
-    return false;
-  }
-}
 
 function isAllowedPairingToken(value) {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{4,32}$/.test(value.trim());
@@ -288,7 +273,7 @@ function startWatchdog() {
   watchdogTimer = setInterval(() => {
     if (!socket) return;
     if (socket.readyState === WebSocket.CONNECTING) {
-      if (lastWsMessageAt && Date.now() - lastWsMessageAt > 20000) {
+      if (connectStartedAt && Date.now() - connectStartedAt > 10000) {
         state.companionConnected = false;
         state.lastError = 'Bridge connect timeout';
         try { closeSocket(); } catch {}
@@ -338,6 +323,8 @@ function closeSocket() {
   stopWatchdog();
   connectGeneration += 1;
   connectPending = null;
+  connectStartedAt = 0;
+  lastWsMessageAt = 0;
   if (socket) {
     try { socket.onclose = null; socket.onerror = null; socket.onmessage = null; socket.onopen = null; socket.close(); } catch {}
   }
@@ -388,6 +375,7 @@ async function connect() {
     }
     if (generation !== connectGeneration) return;
     try {
+      connectStartedAt = Date.now();
       socket = new WebSocket(state.bridgeUrl);
     } catch (e) {
       state.companionConnected = false;
@@ -421,6 +409,7 @@ async function connect() {
     currentSocket.onmessage = async (event) => {
       try {
         const message = JSON.parse(event.data);
+        if ((message.protocolVersion | 0) !== 1) return;
         lastWsMessageAt = Date.now();
         if (message.type === 'BRIDGE_WELCOME') {
           if (message.accepted === false) {
@@ -443,10 +432,8 @@ async function connect() {
           state.lastError = code || message.message || 'Bridge error';
           const authError = code === 'AUTH_REQUIRED' || code === 'AUTH_INVALID';
           authBlocked = authError;
-          if (!authError) {
-            try { closeSocket(); } catch {}
-            scheduleReconnect();
-          }
+          try { closeSocket(); } catch {}
+          if (!authError) scheduleReconnect();
           updateBadge();
         } else if (message.type === 'BRIDGE_COMMAND') {
           const commandId = message.commandId || message.requestId || '';
@@ -590,10 +577,27 @@ chrome.tabs.onUpdated.addListener((_id, changeInfo) => {
   if (changeInfo.status === 'complete' || changeInfo.url || changeInfo.audible !== undefined || changeInfo.title) refreshYouTubeTab();
 });
 
+function isOwnExtensionSender(sender) {
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  const prefix = 'chrome-extension://' + chrome.runtime.id + '/';
+  return typeof sender.url === 'string' && sender.url.startsWith(prefix);
+}
+
+function isYouTubeMusicSender(sender) {
+  if (!sender || sender.id && sender.id !== chrome.runtime.id) return false;
+  if (!sender.tab || typeof sender.tab.id !== 'number') return false;
+  try {
+    return new URL(sender.url || sender.origin || '').origin === 'https://music.youtube.com';
+  } catch {
+    return false;
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     if (!message || !message.type) return { ok: false };
     if (message.type === 'bridge:state') {
+      if (!isYouTubeMusicSender(sender)) return { ok: false };
       const senderTabId = sender && sender.tab ? sender.tab.id : null;
       const controlledId = effectiveControlledTabId();
       if (typeof senderTabId === 'number') {
@@ -606,7 +610,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           state.controlledTabTitle = tabLabel(sender.tab);
         }
       }
-      if (message.nowPlaying) state.nowPlaying = message.nowPlaying;
+      if (message.nowPlaying && typeof message.nowPlaying === 'object') {
+        state.nowPlaying = {
+          title: String(message.nowPlaying.title || '').slice(0, 256),
+          artist: String(message.nowPlaying.artist || '').slice(0, 256),
+          playbackState: String(message.nowPlaying.playbackState || '').slice(0, 32)
+        };
+      }
       let tab = null;
       const tabId = effectiveControlledTabId();
       if (tabId) {
@@ -617,6 +627,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendBridgeState(message.payload, tab);
       return { ok: true };
     }
+    if (!isOwnExtensionSender(sender)) return { ok: false };
     if (message.type === 'popup:getState') {
       await loadSettings();
       await refreshYouTubeTab();
@@ -631,7 +642,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         const u = new URL(state.bridgeUrl);
         const isLocal = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
-        url = (u.protocol === 'wss:' ? 'https://' : 'http://') + u.hostname + (isLocal ? ':7123' : '') + '/studio/';
+        const port = u.port || (isLocal ? '7123' : '');
+        url = (u.protocol === 'wss:' ? 'https://' : 'http://') + u.hostname + (port ? ':' + port : '') + '/studio/';
       } catch {}
       await chrome.tabs.create({ url });
       return { ok: true };

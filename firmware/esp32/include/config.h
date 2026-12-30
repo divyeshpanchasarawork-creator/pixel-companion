@@ -101,3 +101,6 @@ static constexpr unsigned long COMMAND_TIMEOUT_MS = 3000;
 static constexpr unsigned long UI_TICK_MS = 250;
 static constexpr unsigned long RECONNECT_MS = 2000;
 static constexpr uint8_t MAX_VOLUME = 100;
+#ifndef PIXELPOD_DEBUG_SERIAL
+#define PIXELPOD_DEBUG_SERIAL 0
+#endif

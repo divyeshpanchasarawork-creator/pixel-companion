@@ -103,11 +103,16 @@ static CommandRecord commandSlots[16];
 static uint8_t commandCursor = 0;
 static CommandAck lastAck;
 static unsigned long restartRequestedAt = 0;
-static unsigned long lastFailedHelloAt = 0;
-static uint8_t failedHelloCount = 0;
+struct AuthAttempt {
+  uint32_t clientId = 0;
+  uint8_t failures = 0;
+  unsigned long lastAt = 0;
+};
+static AuthAttempt authAttempts[8];
 static bool bridgeConnected = false;
 static uint32_t bridgeClientId = 0;
 static unsigned long bridgeLastSeen = 0;
+static unsigned long playbackObservedMs = 0;
 static unsigned long lastBridgePing = 0;
 static unsigned long bootMillis = 0;
 static unsigned long deviceConnectedAt = 0;
@@ -188,8 +193,10 @@ static bool artworkValid = false;
 static bool artworkHasImage = false;
 static volatile bool artworkBusy = false;
 static volatile bool statePublishPending = false;
-static volatile bool commandAckPending = false;
-static CommandRecord pendingCommandAck;
+static const uint8_t ACK_QUEUE_SIZE = 16;
+static CommandRecord ackQueue[ACK_QUEUE_SIZE];
+static volatile uint8_t ackHead = 0;
+static volatile uint8_t ackTail = 0;
 static volatile bool deviceStatePending = false;
 static String pendingDeviceState;
 static String artworkRequestedUrl;
@@ -317,8 +324,9 @@ static bool validAction(const String &action) {
 }
 
 static bool validAckStatus(const String &status) {
-  return status == "EXECUTED" || status == "FAILED" || status == "REJECTED" ||
-         status == "DUPLICATE" || status == "TIMEOUT";
+  return status == "ACCEPTED" || status == "EXECUTED" || status == "FAILED" ||
+         status == "REJECTED" || status == "DUPLICATE" || status == "UNSUPPORTED" ||
+         status == "NO_PLAYER" || status == "TIMEOUT";
 }
 
 static bool isLocalHost(const String &host) {
@@ -538,8 +546,10 @@ static void broadcastCommandAck(const CommandRecord &record) {
   if (record.commandId.isEmpty()) return;
   if (!wsBroadcastSafe()) {
     stateLock();
-    pendingCommandAck = record;
-    commandAckPending = true;
+    uint8_t next = (ackHead + 1) % ACK_QUEUE_SIZE;
+    if (next == ackTail) ackTail = (ackTail + 1) % ACK_QUEUE_SIZE;
+    ackQueue[ackHead] = record;
+    ackHead = next;
     stateUnlock();
     return;
   }
@@ -667,6 +677,7 @@ static void resetBridgeSession(const char* reason, bool notifyDevices) {
   bridgeConnected = false;
   bridgeClientId = 0;
   bridgeLastSeen = 0;
+  playbackObservedMs = 0;
   lastBridgePing = 0;
   controlledTab = ControlledTab();
   playback.hasTrack = false;
@@ -850,32 +861,54 @@ static void applyBridgeState(JsonObject player, unsigned long seq, const String 
   playback.positionSeconds = positionSeconds;
   playback.durationSeconds = durationSeconds;
   playback.lastObservedAt = observedAt.isEmpty() ? isoNow() : observedAt;
+  playbackObservedMs = millis();
   playback.hasTrack = true;
   if (dirty) markUiRegionDirty(dirty);
 }
 
+static AuthAttempt &authFailureSlot(uint32_t clientId) {
+  AuthAttempt *oldest = &authAttempts[0];
+  for (uint8_t i = 0; i < 8; i += 1) {
+    if (authAttempts[i].clientId == clientId) return authAttempts[i];
+    if (authAttempts[i].lastAt < oldest->lastAt) oldest = &authAttempts[i];
+  }
+  *oldest = AuthAttempt();
+  oldest->clientId = clientId;
+  return *oldest;
+}
+
+static void clearAuthFailures(uint32_t clientId) {
+  for (uint8_t i = 0; i < 8; i += 1) {
+    if (authAttempts[i].clientId == clientId) authAttempts[i] = AuthAttempt();
+  }
+}
+
 static void handleBridgeHello(AsyncWebSocketClient *client, JsonDocument &doc) {
   String token = doc["auth"]["pairingToken"] | "";
-  if (failedHelloCount >= 5 && millis() - lastFailedHelloAt < 10000) {
+  AuthAttempt &attempt = authFailureSlot(client->id());
+  if (attempt.failures >= 5 && millis() - attempt.lastAt < 10000) {
     sendBridgeError(client, "AUTH_INVALID", "Too many failed pairing attempts", "");
+    client->close();
     return;
   }
   if (token.isEmpty()) {
-    failedHelloCount += 1;
-    lastFailedHelloAt = millis();
+    attempt.failures += 1;
+    attempt.lastAt = millis();
     sendBridgeWelcome(client, false, "AUTH_REQUIRED");
     sendBridgeError(client, "AUTH_REQUIRED", "Pairing token required", "");
+    client->close();
     return;
   }
   if (!constantTimeEquals(token, pairingToken)) {
-    failedHelloCount += 1;
-    lastFailedHelloAt = millis();
+    attempt.failures += 1;
+    attempt.lastAt = millis();
     sendBridgeWelcome(client, false, "AUTH_INVALID");
     sendBridgeError(client, "AUTH_INVALID", "Pairing token does not match", "");
+    client->close();
     return;
   }
 
-  failedHelloCount = 0;
+  clearAuthFailures(client->id());
   if (bridgeConnected && bridgeClientId != 0 && bridgeClientId != client->id()) {
     AsyncWebSocketClient *old = bridgeWs.client(bridgeClientId);
     if (old && old->status() == WS_CONNECTED) old->close();
@@ -883,6 +916,7 @@ static void handleBridgeHello(AsyncWebSocketClient *client, JsonDocument &doc) {
   bridgeConnected = true;
   bridgeClientId = client->id();
   bridgeLastSeen = millis();
+  playbackObservedMs = 0;
   lastBridgePing = millis();
   playback.stateSeq = 0;
   playback.stateRevision = 0;
@@ -924,12 +958,13 @@ static void handleBridgeState(AsyncWebSocketClient *client, JsonDocument &doc) {
   String reason = doc["reason"] | "";
   if (reason == "no-tab" || reason == "no-player" || reason == "tab-closed" || reason == "stale" || reason == "no-state" || reason == "no-state-after-command") {
     bool transientNoPlayer = (reason == "no-player" || reason == "no-state" || reason == "no-state-after-command" || reason == "stale");
-    bool recentTrack = playback.hasTrack && !playback.lastObservedAt.isEmpty() && (millis() - bridgeLastSeen < 10000);
+    bool recentTrack = playback.hasTrack && playbackObservedMs > 0 && (millis() - playbackObservedMs < 10000);
     if (transientNoPlayer && recentTrack) {
       publishCurrentState();
       return;
     }
     playback.hasTrack = false;
+    playbackObservedMs = 0;
     playback.title = "Unknown title";
     playback.artist = "Unknown artist";
     playback.artworkUrl = "";
@@ -981,11 +1016,22 @@ static void handleBridgeAck(AsyncWebSocketClient *client, JsonDocument &doc) {
   lastAck.requestId = requestId.isEmpty() ? record->requestId : requestId;
   lastAck.action = record->action;
   lastAck.status = status;
-  lastAck.errorCode = doc["errorCode"] | (status == "EXECUTED" || status == "DUPLICATE" ? "OK" : "COMMAND_FAILED");
+  String defaultErrorCode = "COMMAND_FAILED";
+  if (status == "EXECUTED" || status == "DUPLICATE" || status == "ACCEPTED") defaultErrorCode = "OK";
+  else if (status == "UNSUPPORTED") defaultErrorCode = "UNSUPPORTED_ACTION";
+  else if (status == "NO_PLAYER") defaultErrorCode = "NO_PLAYER";
+  lastAck.errorCode = doc["errorCode"] | defaultErrorCode;
   lastAck.errorMessage = doc["errorMessage"] | "";
   if (lastAck.errorMessage.isEmpty()) lastAck.errorMessage = doc["error"] | "";
   lastAck.at = millis();
 
+  if (status == "ACCEPTED") {
+    CommandRecord interim = *record;
+    interim.status = status;
+    interim.errorCode = lastAck.errorCode;
+    broadcastCommandAck(interim);
+    return;
+  }
   record->status = status;
   record->errorCode = lastAck.errorCode;
   lastCommand = *record;
@@ -995,7 +1041,14 @@ static void handleBridgeAck(AsyncWebSocketClient *client, JsonDocument &doc) {
 static void handleBridgeData(AsyncWebSocketClient *client, const String &text) {
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, text);
-  if (err) return;
+  if (err) {
+    sendBridgeError(client, "INVALID_PAYLOAD", "Message is not valid JSON", "");
+    return;
+  }
+  if ((doc["protocolVersion"] | 0) != 1) {
+    sendBridgeError(client, "UNSUPPORTED_PROTOCOL", "Unsupported protocol version", "");
+    return;
+  }
   const char* type = doc["type"] | "";
   if (strcmp(type, "BRIDGE_HELLO") == 0) {
     handleBridgeHello(client, doc);
@@ -1344,11 +1397,30 @@ static String normalizeArtworkUrl(const String &url) {
 static bool isAllowedArtworkHost(const String &url) {
   if (!url.startsWith("https://")) return false;
   int start = url.indexOf("://") + 3;
-  int slash = url.indexOf('/', start);
-  String host = slash >= 0 ? url.substring(start, slash) : url.substring(start);
-  int colon = host.indexOf(':');
-  if (colon > 0) host = host.substring(0, colon);
-  host.toLowerCase();
+  int end = url.length();
+  for (int i = start; i < url.length(); i += 1) {
+    char c = url.charAt(i);
+    if (c == '/' || c == '?' || c == '#') {
+      end = i;
+      break;
+    }
+  }
+  String authority = url.substring(start, end);
+  authority.toLowerCase();
+  if (authority.isEmpty() || authority.indexOf('@') >= 0 || authority.indexOf('\\') >= 0) return false;
+  if (authority.charAt(0) == '[') return false;
+  String host = authority;
+  int colon = authority.indexOf(':');
+  if (colon >= 0) {
+    host = authority.substring(0, colon);
+    if (authority.substring(colon + 1) != "443") return false;
+  }
+  if (host.isEmpty() || host.endsWith(".")) return false;
+  for (int i = 0; i < host.length(); i += 1) {
+    char c = host.charAt(i);
+    bool okChar = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
+    if (!okChar) return false;
+  }
   static const char* allowed[] = {
     "i.ytimg.com", "img.youtube.com", "ytimg.googleusercontent.com",
     "yt3.googleusercontent.com", "yt4.googleusercontent.com",
@@ -1449,7 +1521,7 @@ static void refreshArtwork() {
   http.setReuse(false);
   http.setConnectTimeout(1200);
   http.setTimeout(1200);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   http.setUserAgent("PixelPod/0.2.0");
   feedLoopWDT();
 
@@ -1883,6 +1955,10 @@ static void handleCommandBody(AsyncWebServerRequest *request, uint8_t *data, siz
     sendJson(request, 400, "{\"status\":\"REJECTED\",\"errorCode\":\"INVALID_PAYLOAD\"}");
     return;
   }
+  if ((doc["protocolVersion"] | 0) != 1) {
+    sendJson(request, 400, "{\"status\":\"REJECTED\",\"errorCode\":\"UNSUPPORTED_PROTOCOL\"}");
+    return;
+  }
   String action = doc["action"] | "";
   String requestId = doc["requestId"] | "";
   String commandId = doc["commandId"] | requestId;
@@ -1922,8 +1998,10 @@ static void startSetupPortal() {
   Serial.println(apName);
   Serial.print("Setup page: http://");
   Serial.println(WiFi.softAPIP().toString());
+#if PIXELPOD_DEBUG_SERIAL
   Serial.print("Pairing token: ");
   Serial.println(pairingToken);
+#endif
   drawScreen();
 }
 
@@ -2328,10 +2406,10 @@ void loop() {
     refreshArtwork();
   }
 #endif
-  if (commandAckPending && wsBroadcastSafe()) {
+  if (ackHead != ackTail && wsBroadcastSafe()) {
     stateLock();
-    CommandRecord record = pendingCommandAck;
-    commandAckPending = false;
+    CommandRecord record = ackQueue[ackTail];
+    ackTail = (ackTail + 1) % ACK_QUEUE_SIZE;
     stateUnlock();
     broadcastCommandAck(record);
   }
