@@ -178,6 +178,8 @@ static volatile bool artworkBusy = false;
 static volatile bool statePublishPending = false;
 static volatile bool commandAckPending = false;
 static CommandRecord pendingCommandAck;
+static volatile bool deviceStatePending = false;
+static String pendingDeviceState;
 static String artworkRequestedUrl;
 static String artworkLoadedUrl;
 static String artworkFailedUrl;
@@ -480,7 +482,11 @@ static void sendDeviceState(AsyncWebSocketClient *client, const String &state) {
 }
 
 static void broadcastDeviceState(const String &state) {
-  if (!wsBroadcastSafe()) return;
+  if (!wsBroadcastSafe()) {
+    pendingDeviceState = state;
+    deviceStatePending = true;
+    return;
+  }
   for (AsyncWebSocketClient &entry : deviceWs.getClients()) {
     AsyncWebSocketClient *client = &entry;
     sendDeviceState(client, state);
@@ -639,7 +645,6 @@ static void resetBridgeSession(const char* reason, bool notifyDevices) {
   artworkFailedAt = 0;
   artworkValid = false;
   artworkHasImage = false;
-  artworkBusy = false;
   if (artworkPixels) memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
 #endif
   for (uint8_t i = 0; i < 16; i += 1) {
@@ -2210,6 +2215,11 @@ void loop() {
     CommandRecord record = pendingCommandAck;
     commandAckPending = false;
     broadcastCommandAck(record);
+  }
+  if (deviceStatePending && wsBroadcastSafe()) {
+    String state = pendingDeviceState;
+    deviceStatePending = false;
+    broadcastDeviceState(state);
   }
   if (statePublishPending && wsBroadcastSafe()) {
     statePublishPending = false;
