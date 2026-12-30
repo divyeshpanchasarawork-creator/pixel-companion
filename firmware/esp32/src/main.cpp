@@ -128,6 +128,18 @@ static volatile uint32_t pendingBridgeDisconnectId = 0;
 static volatile bool pendingBridgeCleanup = false;
 static volatile bool pendingBridgePong = false;
 static volatile unsigned long long pendingBridgePongTs = 0;
+static SemaphoreHandle_t stateMutex = nullptr;
+static const uint8_t TEXT_QUEUE_SIZE = 6;
+struct TextEvent {
+  uint32_t clientId = 0;
+  String text;
+};
+static TextEvent deviceTextQueue[TEXT_QUEUE_SIZE];
+static volatile uint8_t deviceTextHead = 0;
+static volatile uint8_t deviceTextTail = 0;
+static TextEvent bridgeTextQueue[TEXT_QUEUE_SIZE];
+static volatile uint8_t bridgeTextHead = 0;
+static volatile uint8_t bridgeTextTail = 0;
 
 static const uint8_t UI_DIRTY_HEADER = 0x01;
 static const uint8_t UI_DIRTY_ART = 0x02;
@@ -192,6 +204,14 @@ static void drawScreen(bool force = false);
 static void markBridgeSeen();
 static void markUiDirty();
 static void markUiRegionDirty(uint8_t region);
+
+static void stateLock() {
+  if (stateMutex) xSemaphoreTakeRecursive(stateMutex, portMAX_DELAY);
+}
+
+static void stateUnlock() {
+  if (stateMutex) xSemaphoreGiveRecursive(stateMutex);
+}
 static void handleButtons();
 
 static String makeHexId(const char* prefix, uint8_t bytes) {
@@ -341,14 +361,33 @@ static String requestOrigin(AsyncWebServerRequest *request) {
   return origin;
 }
 
+static bool isDeviceHost(const String &host) {
+  if (host.isEmpty()) return false;
+  if (host == "pixelpod.local" || host == "192.168.4.1") return true;
+  if (WiFi.status() == WL_CONNECTED && host == WiFi.localIP().toString()) return true;
+  if ((WiFi.getMode() & WIFI_MODE_AP) && host == WiFi.softAPIP().toString()) return true;
+  return false;
+}
+
 static bool isSameOriginRequest(AsyncWebServerRequest *request, bool requireOrigin = false) {
   String origin = requestOrigin(request);
   if (origin.isEmpty() || origin == "null") return !requireOrigin;
   origin.toLowerCase();
-  String host = request->host();
-  host.toLowerCase();
-  return origin == "http://" + host || origin == "https://" + host ||
-         origin == "ws://" + host || origin == "wss://" + host;
+  String authority;
+  const char* schemes[] = { "http://", "https://", "ws://", "wss://" };
+  for (uint8_t i = 0; i < 4; i += 1) {
+    String prefix = schemes[i];
+    if (origin.startsWith(prefix)) {
+      authority = origin.substring(prefix.length());
+      break;
+    }
+  }
+  if (authority.isEmpty()) return false;
+  int slash = authority.indexOf('/');
+  if (slash >= 0) authority = authority.substring(0, slash);
+  int at = authority.indexOf('@');
+  if (at >= 0) return false;
+  return isDeviceHost(authority);
 }
 
 static bool wsBroadcastSafe() {
@@ -483,8 +522,10 @@ static void sendDeviceState(AsyncWebSocketClient *client, const String &state) {
 
 static void broadcastDeviceState(const String &state) {
   if (!wsBroadcastSafe()) {
+    stateLock();
     pendingDeviceState = state;
     deviceStatePending = true;
+    stateUnlock();
     return;
   }
   for (AsyncWebSocketClient &entry : deviceWs.getClients()) {
@@ -496,8 +537,10 @@ static void broadcastDeviceState(const String &state) {
 static void broadcastCommandAck(const CommandRecord &record) {
   if (record.commandId.isEmpty()) return;
   if (!wsBroadcastSafe()) {
+    stateLock();
     pendingCommandAck = record;
     commandAckPending = true;
+    stateUnlock();
     return;
   }
   JsonDocument doc;
@@ -645,7 +688,10 @@ static void resetBridgeSession(const char* reason, bool notifyDevices) {
   artworkFailedAt = 0;
   artworkValid = false;
   artworkHasImage = false;
-  if (artworkPixels) memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+  if (artworkMutex && xSemaphoreTake(artworkMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    if (artworkPixels) memset(artworkPixels, 0, PIXELPOD_ART_SIZE * PIXELPOD_ART_SIZE * sizeof(uint16_t));
+    xSemaphoreGive(artworkMutex);
+  }
 #endif
   for (uint8_t i = 0; i < 16; i += 1) {
     if (commandSlots[i].status == "FORWARDED" || commandSlots[i].status == "QUEUED") {
@@ -973,11 +1019,15 @@ static void markBridgeSeen() {
 }
 
 static void markUiRegionDirty(uint8_t region) {
+  stateLock();
   uiCache.dirty |= region;
+  stateUnlock();
 }
 
 static void markUiDirty() {
+  stateLock();
   uiCache.dirty = UI_DIRTY_ALL;
+  stateUnlock();
 }
 
 static void handleDeviceData(AsyncWebSocketClient *client, const String &text) {
@@ -1487,9 +1537,12 @@ static void refreshArtwork() {
   feedLoopWDT();
   artworkBusy = false;
   if (ok) {
-    uint16_t *swap = artworkPixels;
-    artworkPixels = artworkDecodePixels;
-    artworkDecodePixels = swap;
+    if (artworkMutex && xSemaphoreTake(artworkMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+      uint16_t *swap = artworkPixels;
+      artworkPixels = artworkDecodePixels;
+      artworkDecodePixels = swap;
+      xSemaphoreGive(artworkMutex);
+    }
     artworkValid = true;
     artworkHasImage = true;
     artworkLoadedUrl = url;
@@ -1589,8 +1642,10 @@ static void drawScreen(bool force) {
     force = true;
   }
 
+  stateLock();
   uint8_t dirty = force ? UI_DIRTY_ALL : uiCache.dirty;
   uiCache.dirty = 0;
+  stateUnlock();
 
   if (wifiOn != uiCache.wifiOn || wifiConnecting != uiCache.wifiConnecting ||
       bridgeConnected != uiCache.bridgeOn || bridgeConnecting != uiCache.bridgeConnecting ||
@@ -1760,20 +1815,32 @@ static void handleCaptivePortalRequest(AsyncWebServerRequest *request) {
 }
 
 static void handleSaveRequest(AsyncWebServerRequest *request) {
+  if (mode != PodMode::SETUP) {
+    request->send(403, "text/plain", "Setup mode required");
+    return;
+  }
   if (!isSameOriginRequest(request, true)) {
     request->send(403, "text/plain", "Origin not allowed");
+    return;
+  }
+  String contentType = request->header("Content-Type");
+  contentType.toLowerCase();
+  if (!contentType.startsWith("application/x-www-form-urlencoded")) {
+    request->send(415, "text/plain", "Unsupported content type");
     return;
   }
   String ssid = request->arg("ssid");
   String pass = request->arg("pass");
   ssid.trim();
-  if (ssid.isEmpty()) {
-    request->send(400, "text/plain", "SSID required");
+  if (ssid.isEmpty() || ssid.length() > 32 || pass.length() > 63) {
+    request->send(400, "text/plain", "Invalid credentials");
     return;
   }
+  stateLock();
   saveWifi(ssid, pass);
   wifiSsid = ssid;
   wifiPass = pass;
+  stateUnlock();
   String page = "<html><body style='font-family:-apple-system,Helvetica,Arial,sans-serif;padding:24px'>"
     "<h2>Saved.</h2><p>Pixel Pod is restarting and will connect to <b>" + htmlEscape(ssid) + "</b>. "
     "Reconnect this device to that Wi-Fi, then open <code>http://pixelpod.local/studio/</code>.</p></body></html>";
@@ -1820,6 +1887,7 @@ static void handleCommandBody(AsyncWebServerRequest *request, uint8_t *data, siz
   String requestId = doc["requestId"] | "";
   String commandId = doc["commandId"] | requestId;
   String source = doc["source"] | "api";
+  stateLock();
   forwardCommand(action, source, requestId, commandId);
 
   JsonDocument response;
@@ -1831,6 +1899,7 @@ static void handleCommandBody(AsyncWebServerRequest *request, uint8_t *data, siz
   response["errorCode"] = lastCommand.errorCode;
   String out;
   serializeJson(response, out);
+  stateUnlock();
   sendJson(request, 200, out);
 }
 
@@ -1988,6 +2057,7 @@ static void handleButtons() {
 }
 
 void setup() {
+  stateMutex = xSemaphoreCreateRecursiveMutex();
   bootMillis = millis();
   Serial.begin(115200);
   delay(200);
@@ -2029,7 +2099,14 @@ void setup() {
       String text;
       text.reserve(len);
       for (size_t i = 0; i < len; i += 1) text.concat((char)data[i]);
-      handleDeviceData(client, text);
+      stateLock();
+      uint8_t next = (deviceTextHead + 1) % TEXT_QUEUE_SIZE;
+      if (next != deviceTextTail) {
+        deviceTextQueue[deviceTextHead].clientId = client->id();
+        deviceTextQueue[deviceTextHead].text = text;
+        deviceTextHead = next;
+      }
+      stateUnlock();
     }
   });
 
@@ -2050,7 +2127,14 @@ void setup() {
       String text;
       text.reserve(len);
       for (size_t i = 0; i < len; i += 1) text.concat((char)data[i]);
-      handleBridgeData(client, text);
+      stateLock();
+      uint8_t next = (bridgeTextHead + 1) % TEXT_QUEUE_SIZE;
+      if (next != bridgeTextTail) {
+        bridgeTextQueue[bridgeTextHead].clientId = client->id();
+        bridgeTextQueue[bridgeTextHead].text = text;
+        bridgeTextHead = next;
+      }
+      stateUnlock();
     } else if (type == WS_EVT_ERROR) {
       Serial.printf("[BRIDGE] ws error client=%u\n", (unsigned)client->id());
     }
@@ -2065,12 +2149,19 @@ void setup() {
   server.on("/redirect", HTTP_GET, handleCaptivePortalRequest);
   server.on("/fwlink", HTTP_GET, handleCaptivePortalRequest);
   server.on("/save", HTTP_POST, handleSaveRequest);
-  server.on(STATUS_PATH, HTTP_GET, [](AsyncWebServerRequest *request) { sendJson(request, 200, buildStatusJson()); });
+  server.on(STATUS_PATH, HTTP_GET, [](AsyncWebServerRequest *request) {
+    stateLock();
+    String out = buildStatusJson();
+    stateUnlock();
+    sendJson(request, 200, out);
+  });
   server.on(NOW_PLAYING_PATH, HTTP_GET, [](AsyncWebServerRequest *request) {
+    stateLock();
     JsonDocument doc;
     fillPlaybackJson(doc.to<JsonObject>());
     String out;
     serializeJson(doc, out);
+    stateUnlock();
     sendJson(request, 200, out);
   });
   server.on(COMMAND_PATH, HTTP_OPTIONS, [](AsyncWebServerRequest *request) {
@@ -2116,6 +2207,32 @@ void setup() {
 }
 
 void loop() {
+  if (deviceTextHead != deviceTextTail || bridgeTextHead != bridgeTextTail) {
+    TextEvent deviceEvent;
+    TextEvent bridgeEvent;
+    bool haveDevice = false;
+    bool haveBridge = false;
+    stateLock();
+    if (deviceTextHead != deviceTextTail) {
+      deviceEvent = deviceTextQueue[deviceTextTail];
+      deviceTextTail = (deviceTextTail + 1) % TEXT_QUEUE_SIZE;
+      haveDevice = !deviceEvent.text.isEmpty();
+    }
+    if (bridgeTextHead != bridgeTextTail) {
+      bridgeEvent = bridgeTextQueue[bridgeTextTail];
+      bridgeTextTail = (bridgeTextTail + 1) % TEXT_QUEUE_SIZE;
+      haveBridge = !bridgeEvent.text.isEmpty();
+    }
+    stateUnlock();
+    if (haveDevice) {
+      AsyncWebSocketClient *client = deviceWs.client(deviceEvent.clientId);
+      if (client && client->status() == WS_CONNECTED) handleDeviceData(client, deviceEvent.text);
+    }
+    if (haveBridge) {
+      AsyncWebSocketClient *client = bridgeWs.client(bridgeEvent.clientId);
+      if (client && client->status() == WS_CONNECTED) handleBridgeData(client, bridgeEvent.text);
+    }
+  }
   if (restartRequestedAt && millis() >= restartRequestedAt) {
     dns.stop();
     WiFi.softAPdisconnect(true);
@@ -2212,13 +2329,17 @@ void loop() {
   }
 #endif
   if (commandAckPending && wsBroadcastSafe()) {
+    stateLock();
     CommandRecord record = pendingCommandAck;
     commandAckPending = false;
+    stateUnlock();
     broadcastCommandAck(record);
   }
   if (deviceStatePending && wsBroadcastSafe()) {
+    stateLock();
     String state = pendingDeviceState;
     deviceStatePending = false;
+    stateUnlock();
     broadcastDeviceState(state);
   }
   if (statePublishPending && wsBroadcastSafe()) {

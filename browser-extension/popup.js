@@ -27,16 +27,24 @@ async function refresh() {
   if (tabs.length > 1) {
     tabPicker.style.display = 'block';
     const activeId = state.controlledTabId || state.controlledAutoTabId || null;
-    const autoSelected = activeId && !state.controlledTabId ? ' selected' : '';
-    tabSelect.innerHTML = `<option value=""${autoSelected}>Auto${activeId && !state.controlledTabId ? ` (${state.controlledTabTitle || 'recommended'})` : ' (recommended)'}</option>` + tabs.map((t) => {
-      const selected = state.controlledTabId && state.controlledTabId === t.id ? ' selected' : '';
+    const options = [];
+    const autoOption = document.createElement('option');
+    autoOption.value = '';
+    autoOption.textContent = 'Auto' + (activeId && !state.controlledTabId ? ` (${state.controlledTabTitle || 'recommended'})` : ' (recommended)');
+    autoOption.selected = Boolean(activeId && !state.controlledTabId);
+    options.push(autoOption);
+    tabs.forEach((t) => {
+      const option = document.createElement('option');
+      option.value = String(t.id);
       const flags = [t.audible ? 'playing' : '', t.active ? 'active' : ''].filter(Boolean).join(', ');
-      const label = t.title + (flags ? ` (${flags})` : '');
-      return `<option value="${t.id}"${selected}>${label.replace(/</g,'&lt;')}</option>`;
-    }).join('');
+      option.textContent = String(t.title || '') + (flags ? ` (${flags})` : '');
+      option.selected = Boolean(state.controlledTabId && state.controlledTabId === t.id);
+      options.push(option);
+    });
+    tabSelect.replaceChildren(...options);
   } else {
     tabPicker.style.display = 'none';
-    tabSelect.innerHTML = '';
+    tabSelect.replaceChildren();
   }
 
   if (companion && yt) {
