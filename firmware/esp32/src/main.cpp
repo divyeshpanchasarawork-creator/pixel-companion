@@ -1487,11 +1487,13 @@ static void refreshArtwork() {
     artworkFailedAt = 0;
     Serial.printf("[ART] ok %uB %lums heap=%u\n", (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap());
   } else {
-    artworkValid = false;
-    artworkHasImage = false;
     artworkFailedUrl = url;
     artworkFailedAt = millis();
-    Serial.printf("[ART] fail code=%d size=%d bytes=%u %lums heap=%u err=%s\n", httpCode, contentSize, (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap(), http.errorToString(httpCode).c_str());
+    if (!artworkValid || url != artworkLoadedUrl) {
+      artworkValid = false;
+      artworkHasImage = false;
+    }
+    Serial.printf("[ART] fail code=%d size=%d bytes=%u %lums heap=%u err=%s keep=%d\n", httpCode, contentSize, (unsigned)fetchedBytes, millis() - artStarted, (unsigned)ESP.getFreeHeap(), http.errorToString(httpCode).c_str(), (int)(artworkValid && url == artworkLoadedUrl));
   }
   markUiRegionDirty(UI_DIRTY_ART);
 }
