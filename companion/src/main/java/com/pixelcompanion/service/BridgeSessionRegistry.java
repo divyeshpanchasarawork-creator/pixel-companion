@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class BridgeSessionRegistry {
 
     private static final Duration SESSION_STALE_AFTER = Duration.ofSeconds(45);
-    private static final Duration COMMAND_ACK_TIMEOUT = Duration.ofSeconds(20);
+    private static final Duration COMMAND_ACK_TIMEOUT = Duration.ofSeconds(3);
 
     private final ObjectMapper objectMapper;
     private final AtomicReference<WebSocketSession> session = new AtomicReference<>();

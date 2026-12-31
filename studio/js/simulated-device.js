@@ -52,6 +52,7 @@ export class SimulatedDevice {
     this.started = false;
     this.manualClose = false;
     this.registered = false;
+    this.lastProvider = null;
   }
 
   emit(type, payload) {
@@ -173,9 +174,18 @@ export class SimulatedDevice {
       this.emit('error', { code: 'COMMAND_HTTP_ERROR', message, status: res.status, data });
       throw err;
     }
+    const hasStatus = data && typeof data === 'object' && ('status' in data || 'ok' in data);
+    const ok = hasStatus
+      ? (data.ok === true || ['EXECUTED', 'ACCEPTED', 'FORWARDED', 'QUEUED', 'DUPLICATE'].includes(data.status))
+      : true;
+    if (hasStatus && data.ok === false) {
+      const err = new Error(data.error || data.errorCode || 'Command rejected');
+      this.emit('commandAck', { action, ok: false, data });
+      throw err;
+    }
     this.log('info', 'Command accepted: ' + action, data || {});
-    this.emit('commandAck', { action, ok: true, data });
-    this.fetchStatus().catch(() => {});
+    this.emit('commandAck', { action, ok, data });
+    if (!isBridgeProvider(this.lastProvider)) this.fetchStatus().catch(() => {});
     return data;
   }
 
@@ -233,6 +243,7 @@ export class SimulatedDevice {
     }
     this.log('debug', 'Status fetched');
     if (data) {
+      if (data.provider) this.lastProvider = data.provider;
       this.emit('statusPayload', data);
       if (data.playback && (options.forceState || !isBridgeProvider(data.provider))) {
         this.emit('state', data.playback);

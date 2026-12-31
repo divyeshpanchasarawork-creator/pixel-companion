@@ -51,6 +51,7 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         bridgeSessionRegistry.register(session);
+        bridgeMusicProvider.reset();
         log.info("YouTube Music bridge connected");
         publishBridgeStatus();
     }
@@ -58,6 +59,10 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
         JsonNode root = objectMapper.readTree(message.getPayload());
+        if (root.has("protocolVersion") && root.path("protocolVersion").asInt(0) != 1) {
+            log.debug("Ignoring bridge message with unsupported protocolVersion");
+            return;
+        }
         String type = root.path("type").asText();
         bridgeSessionRegistry.markSeen();
         switch (type) {
@@ -68,7 +73,8 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
                 JsonNode payload = root.path("payload");
                 if (payload != null && payload.isObject() && !payload.isEmpty()) {
                     PlaybackSnapshot snapshot = toSnapshot(payload);
-                    bridgeMusicProvider.updateFromBridge(snapshot);
+                    long stateSeq = root.path("stateSeq").asLong(-1L);
+                    bridgeMusicProvider.updateFromBridge(snapshot, stateSeq);
                 }
                 JsonNode tab = root.path("controlledTab");
                 if (tab.isObject()) {
@@ -97,6 +103,7 @@ public class BridgeWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         bridgeSessionRegistry.remove(session);
+        bridgeMusicProvider.reset();
         log.info("YouTube Music bridge disconnected: {}", status);
         publishBridgeStatus();
     }

@@ -27,6 +27,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
             "https://127.0.0.1",
             "https://music.youtube.com"
     );
+    private static final java.util.regex.Pattern LOCALHOST_PORT = java.util.regex.Pattern.compile("^https?://(localhost|127\\.0.0.1)(:\\d+)?$");
 
     private final PixelCompanionWebSocketHandler handler;
     private final BridgeWebSocketHandler bridgeWebSocketHandler;
@@ -51,12 +52,10 @@ public class WebSocketConfig implements WebSocketConfigurer {
                     return true;
                 }
                 if (normalized.startsWith("chrome-extension://")) {
-                    return true; // Pixel Companion Bridge extension (MV3 background service worker)
+                    String extId = normalized.substring("chrome-extension://".length());
+                    return extId.length() > 0 && !extId.contains("/");
                 }
-                return normalized.startsWith("http://localhost:")
-                        || normalized.startsWith("http://127.0.0.1:")
-                        || normalized.startsWith("https://localhost:")
-                        || normalized.startsWith("https://127.0.0.1:");
+                return LOCALHOST_PORT.matcher(normalized).matches();
             }
 
             @Override

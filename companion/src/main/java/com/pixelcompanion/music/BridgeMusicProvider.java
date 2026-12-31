@@ -17,6 +17,7 @@ public class BridgeMusicProvider implements MusicProvider {
     private final Clock clock;
     private final BridgeSessionRegistry bridgeSessionRegistry;
     private final AtomicReference<PlaybackSnapshot> lastSnapshot = new AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicLong lastStateSeq = new java.util.concurrent.atomic.AtomicLong(-1);
 
     public BridgeMusicProvider(Clock clock, BridgeSessionRegistry bridgeSessionRegistry) {
         this.clock = clock;
@@ -49,9 +50,16 @@ public class BridgeMusicProvider implements MusicProvider {
         lastSnapshot.set(empty(clock.instant()));
     }
 
-    public synchronized void updateFromBridge(PlaybackSnapshot snapshot) {
+    public synchronized void updateFromBridge(PlaybackSnapshot snapshot, long stateSeq) {
         if (snapshot == null || snapshot.song() == null) {
             return;
+        }
+        long last = lastStateSeq.get();
+        if (stateSeq > 0) {
+            if (last > 0 && stateSeq <= last && stateSeq != 1) {
+                return;
+            }
+            lastStateSeq.set(stateSeq);
         }
         lastSnapshot.set(snapshot);
     }

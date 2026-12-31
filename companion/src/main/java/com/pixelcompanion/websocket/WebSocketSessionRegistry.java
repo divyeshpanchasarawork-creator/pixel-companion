@@ -57,7 +57,6 @@ public class WebSocketSessionRegistry {
     public void sendToDevice(String deviceId, ProtocolEnvelope envelope) {
         Set<WebSocketSession> deviceSessions = sessionsByDevice.get(deviceId);
         if (deviceSessions == null || deviceSessions.isEmpty()) {
-            sendToAll(envelope);
             return;
         }
         deviceSessions.forEach(session -> send(session, envelope));

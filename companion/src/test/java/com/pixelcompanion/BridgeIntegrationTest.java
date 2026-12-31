@@ -49,7 +49,9 @@ class BridgeIntegrationTest {
         }, "ws://localhost:" + port + "/ws/bridge/youtube-music").get(5, TimeUnit.SECONDS);
 
         Map<String, Object> state = Map.of(
+                "protocolVersion", 1,
                 "type", "BRIDGE_STATE",
+                "stateSeq", 1,
                 "payload", Map.of(
                         "id", "yt-tab-test",
                         "title", "Tab Ownership Test",
@@ -61,7 +63,7 @@ class BridgeIntegrationTest {
         awaitNowPlaying("Tab Ownership Test");
 
         bridge.sendMessage(new TextMessage("""
-                {"type":"BRIDGE_STATE","payload":null,"controlledTab":{"id":"4242","title":"Second Tab","auto":false},"reason":"no-state"}
+                {"protocolVersion":1,"type":"BRIDGE_STATE","stateSeq":2,"payload":null,"controlledTab":{"id":"4242","title":"Second Tab","auto":false},"reason":"no-state"}
                 """));
 
         ResponseEntity<PlaybackSnapshot> response = rest.getForEntity("/api/v1/now-playing", PlaybackSnapshot.class);
@@ -82,7 +84,9 @@ class BridgeIntegrationTest {
         }, "ws://localhost:" + port + "/ws/bridge/youtube-music").get(5, TimeUnit.SECONDS);
 
         Map<String, Object> state = Map.of(
+                "protocolVersion", 1,
                 "type", "BRIDGE_STATE",
+                "stateSeq", 1,
                 "payload", Map.of(
                         "id", "yt-1",
                         "title", "Lofi Test",

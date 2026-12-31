@@ -308,7 +308,8 @@ function handlePodEvent(event) {
       if (payload && Object.prototype.hasOwnProperty.call(payload, 'lastCommandAck')) {
         store.dispatch({ type: 'commandAck/set', ack: payload.lastCommandAck || null });
       }
-      if (payload && payload.playback) {
+      const bridgeProvider = payload && (payload.provider === 'youtube-music-bridge' || payload.provider === 'esp32-bridge');
+      if (payload && payload.playback && (bridgeProvider || store.getState().wsConnection !== 'connected')) {
         store.dispatch({ type: 'nowPlaying/set', payload: payload.playback });
         if (Number.isFinite(payload.playback.volume)) virtualPod.set({ volumePreview: payload.playback.volume });
       }
