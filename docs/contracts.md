@@ -145,7 +145,7 @@ interface MusicProvider {
 ## Security baseline
 
 - Pairing token stored in ESP32 NVS; required for bridge control in product mode.
-- Same-origin Studio API; mutating HTTP requires an exact same-origin `Origin`, JSON content type, and rejected cross-origin preflight. A separate session token is deferred until Studio accounts exist.
+- Same-origin Studio API; `POST /api/v1/commands` requires an exact same-origin `Origin` and `application/json` content type, and cross-origin preflight is rejected. Setup `POST /save` is allowed only in `PodMode::SETUP` with an exact same-origin `Origin` and `application/x-www-form-urlencoded` content type. A separate session token is deferred until Studio accounts exist.
 - Pairing token is 32 hex characters, generated on first boot, stored in NVS, compared in constant time, and rate-limited after repeated failures.
 - WebSocket upgrade origin checks: device WS requires same-origin; bridge WS accepts local origins and extension origins, while the pairing token remains the authority.
 - No cloud, no telemetry, no credentials stored beyond local Wi-Fi config and pairing material on device.

@@ -70,6 +70,9 @@ class SimulationScenariosIntegrationTest {
     @Autowired
     private DeviceRegistry deviceRegistry;
 
+    @Autowired
+    private com.pixelcompanion.service.PixelCompanionService pixelCompanionService;
+
     private final LinkedBlockingQueue<String> inbound = new LinkedBlockingQueue<>();
     private final List<WebSocketSession> sessions = new ArrayList<>();
 
@@ -89,6 +92,12 @@ class SimulationScenariosIntegrationTest {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    @Test
+    void heartbeatTimeoutAllowsMissedIntervals() {
+        assertTrue(pixelCompanionService.heartbeatTimeout().toSeconds() >= 30,
+                "heartbeat timeout must tolerate multiple missed 15s heartbeats");
     }
 
     @Test

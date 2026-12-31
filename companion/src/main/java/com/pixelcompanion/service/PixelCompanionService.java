@@ -36,7 +36,7 @@ public class PixelCompanionService {
             DeviceRegistry deviceRegistry,
             StatePublisher statePublisher,
             Clock clock,
-            @Value("${pixelcompanion.heartbeat-timeout:PT15S}") Duration heartbeatTimeout
+            @Value("${pixelcompanion.heartbeat-timeout:PT40S}") Duration heartbeatTimeout
     ) {
         this.musicProvider = musicProvider;
         this.deviceRegistry = deviceRegistry;

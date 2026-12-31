@@ -197,7 +197,7 @@ export function renderDashboard(root, state) {
         </div>
         <div class="setup-actions">
           <a class="btn btn-primary" href="https://music.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Music</a>
-          <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, then select the browser-extension folder from Pixel Companion." onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText); this.textContent='Copied'; setTimeout(()=>this.textContent='Copy extension steps',1400);">Copy extension steps</button>
+          <button class="btn" type="button" data-copy-text="Open chrome://extensions, turn on Developer mode, click Load unpacked, then select the browser-extension folder from Pixel Companion.">Copy extension steps</button>
         </div>
       </div>` : `
       <div class="ready-note">
@@ -308,6 +308,17 @@ export function bindDeviceControls(root, onCommand) {
 
 export function bindDashboardControls(root, handlers) {
   root.addEventListener('click', (event) => {
+    const copyBtn = event.target.closest('[data-copy-text]');
+    if (copyBtn) {
+      const text = copyBtn.getAttribute('data-copy-text');
+      if (text && navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => {
+          copyBtn.textContent = 'Copied';
+          setTimeout(() => { copyBtn.textContent = 'Copy extension steps'; }, 1400);
+        }).catch(() => {});
+      }
+      return;
+    }
     const btn = event.target.closest('[data-dash-action]');
     if (!btn) return;
     const action = btn.getAttribute('data-dash-action');

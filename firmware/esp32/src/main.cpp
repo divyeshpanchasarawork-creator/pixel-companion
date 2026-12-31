@@ -116,7 +116,6 @@ static unsigned long playbackObservedMs = 0;
 static unsigned long lastBridgePing = 0;
 static unsigned long bootMillis = 0;
 static unsigned long deviceConnectedAt = 0;
-static unsigned long deviceLastSeen = 0;
 static unsigned long lastUi = 0;
 static unsigned long lastWifiAttempt = 0;
 static unsigned long nextWifiRetryAt = 0;
@@ -579,6 +578,14 @@ static CommandRecord* findCommand(const String &commandId) {
   return nullptr;
 }
 
+static CommandRecord* findCommandByRequestId(const String &requestId) {
+  if (requestId.isEmpty()) return nullptr;
+  for (uint8_t i = 0; i < 16; i += 1) {
+    if (commandSlots[i].requestId == requestId) return &commandSlots[i];
+  }
+  return nullptr;
+}
+
 static String buildStatusJson() {
   JsonDocument doc;
   doc["protocolVersion"] = 1;
@@ -1003,8 +1010,8 @@ static void handleBridgeAck(AsyncWebSocketClient *client, JsonDocument &doc) {
 
   String commandId = doc["commandId"] | "";
   String requestId = doc["requestId"] | commandId;
-  CommandRecord *record = findCommand(commandId);
-  if (!record && !requestId.isEmpty()) record = findCommand(requestId);
+  CommandRecord *record = commandId.isEmpty() ? nullptr : findCommand(commandId);
+  if (!record && (commandId.isEmpty() || requestId != commandId)) record = findCommandByRequestId(requestId);
   if (!record) return;
 
   String status = doc["status"] | "";
@@ -1106,7 +1113,6 @@ static void handleDeviceData(AsyncWebSocketClient *client, const String &text) {
     return;
   }
 
-  deviceLastSeen = millis();
   if (type == "REGISTER") {
     if (deviceConnectedAt == 0) deviceConnectedAt = millis();
     sendRegisterAck(client, targetDeviceId, requestId, "registered");
@@ -2165,10 +2171,8 @@ void setup() {
   });
   deviceWs.onEvent([](AsyncWebSocket *ws, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
     if (type == WS_EVT_CONNECT) {
-      deviceLastSeen = millis();
       markUiRegionDirty(UI_DIRTY_HEADER);
     } else if (type == WS_EVT_DISCONNECT) {
-      deviceLastSeen = millis();
       markUiRegionDirty(UI_DIRTY_HEADER);
     } else if (type == WS_EVT_DATA) {
       AwsFrameInfo *info = (AwsFrameInfo*)arg;
